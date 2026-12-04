@@ -59,7 +59,7 @@ const dg=s=>String(s??'').replace(/[٠-٩]/g,d=>AR.indexOf(d));
 const norm=p=>dg(p).replace(/\D/g,'').replace(/^0+/,'');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const unesc=s=>s.replace(/&#(\d+);/g,(_,n)=>String.fromCharCode(n)).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
-const parseQty=v=>{const x=dg(String(v??'')).replace(/[\s\u066c]/g,'').replace(/\u066b/g,'.').replace(/,/g,'.'),n=Number(x);return x!==''&&Number.isFinite(n)?n:NaN},safeQty=v=>{const n=parseQty(v);return Number.isFinite(n)&&n>0?n:0};const rd=n=>Math.round(n*100)/100,fx=n=>rd(n).toLocaleString('en',{maximumFractionDigits:2}),sum=l=>rd(l.reduce((a,r)=>a+safeQty(r.qty),0));
+const parseQty=v=>{let x=dg(String(v??'')).trim().replace(/[\s\u066c]/g,'').replace(/\u066b/g,'.');if(x.includes(',')&&x.includes('.')){if(x.lastIndexOf(',')>x.lastIndexOf('.'))x=x.replace(/\./g,'').replace(',','.');else x=x.replace(/,/g,'')}else if(x.includes(','))x=x.replace(',','.');const n=Number(x);return x!==''&&Number.isFinite(n)?n:NaN},safeQty=v=>{const n=parseQty(v);return Number.isFinite(n)&&n>0?n:0};const rd=n=>Math.round(n*100)/100,fx=n=>rd(n).toLocaleString('en',{maximumFractionDigits:2}),sum=l=>rd(l.reduce((a,r)=>a+safeQty(r.qty),0));
 const fd=d=>d&&d!=='-'?d.split('-').reverse().join('/'):'بدون تاريخ';
 const wd=d=>{try{return new Date(d+'T00:00:00Z').toLocaleDateString('ar-DZ-u-nu-latn',{weekday:'long',timeZone:'UTC'})}catch(e){return''}};
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
@@ -107,8 +107,8 @@ function daySheet(d,L){const G=groupDay(L),R=[],M=['A2:F2','A4:F4'],E=(r,s)=>[1,
 R.push(row(2,[cell('A2','البطاطا الموجه خارج الولاية حسب الكميات الموزونة على مستوى الجسور الوازنة',1),...E(2,1)],28));R.push(row(4,[cell('A4','حصيلة يوم :'+fd(d),1),...E(4,1)],24));
 R.push(row(6,['الرقم','ترقيم الشاحنة','الوجهة','الكمية الموزونة/قنطار','المجموع حسب الوجهة','السعر المطبق (عند الفلاح)'].map((h,i)=>cell(col(i)+'6',h,2)),47));
 let r=7,n=0;for(const g of G){const a=r,b=r+g.items.length-1;g.items.forEach((x,k)=>{R.push(row(r,[cell('A'+r,++n,4),cell('B'+r,x.plate,3),cell('C'+r,k?'':g.dest,4),cell('D'+r,x.qty,5),k?cell('E'+r,'',5):cell('E'+r,g.sum,5,`SUM(D${a}:D${b})`),cell('F'+r,k?'':g.price,4)],20));r++});if(b>a)M.push(`C${a}:C${b}`,`E${a}:E${b}`,`F${a}:F${b}`)}
-const tq=rd(sum(L));R.push(row(r,[cell('A'+r,n,6),cell('B'+r,'المجموع',6),cell('C'+r,G.length,6),cell('D'+r,tq,7,`SUM(D7:D${r-1})`),cell('E'+r,tq,7,`SUM(D${r})`),cell('F'+r,'',6)],24));return wsx(R,[7,22,16,15,15,27],M)}
-function gsheet(H,rows,ty,tot){const R=[row(1,H.map((h,i)=>cell(col(i)+'1',h,2)),32)];rows.forEach((v,j)=>R.push(row(j+2,v.map((x,i)=>cell(col(i)+(j+2),x,ty[i]==='q'?5:4)),20)));const t=rows.length+2;R.push(row(t,tot.map((x,i)=>cell(col(i)+t,x,ty[i]==='q'?7:6)),24));return wsx(R,H.map(()=>22),[])}
+return wsx(R,[7,22,16,15,15,27],M)}
+function gsheet(H,rows,ty,tot){const R=[row(1,H.map((h,i)=>cell(col(i)+'1',h,2)),32)];rows.forEach((v,j)=>R.push(row(j+2,v.map((x,i)=>cell(col(i)+(j+2),x,ty[i]==='q'?5:4)),20)));return wsx(R,H.map(()=>22),[])}
 function buildXlsx(L){const days=[...new Set(L.map(r=>r.date||'-'))].sort(),S=[],nmU=new Set();
 days.forEach(d=>{let n=d==='-'?'بدون تاريخ':fd(d).replace(/\//g,'-');while(nmU.has(n))n+='_';nmU.add(n);S.push({n,x:daySheet(d,L.filter(r=>(r.date||'-')===d)),t:1})});
 const tq=sum(L),G=grpBy(L,r=>r.dest).sort((a,b)=>b[1].q-a[1].q),T=days.map(d=>{const l=L.filter(r=>(r.date||'-')===d);return[d==='-'?'بدون تاريخ':fd(d),l.length,new Set(l.map(dk2)).size,rd(sum(l))]});
