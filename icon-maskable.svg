@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<title>متابعة الشحنات</title>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#103e2b"/><stop offset="1" stop-color="#24794e"/></linearGradient><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f3d274"/><stop offset="1" stop-color="#d5a12b"/></linearGradient></defs>
+<rect width="512" height="512" fill="url(#bg)"/>
+<circle cx="256" cy="250" r="184" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="4"/>
+<!-- electronic weighing platform -->
+<path d="M107 365h300" stroke="url(#gold)" stroke-width="20" stroke-linecap="round"/>
+<path d="M152 338h210l-22-78H173z" fill="#fff"/>
+<path d="M194 292h126" stroke="#145c3b" stroke-width="12" stroke-linecap="round"/>
+<path d="M215 317h84" stroke="#d5a12b" stroke-width="8" stroke-linecap="round"/>
+<!-- truck body and cab -->
+<path d="M117 243V169q0-13 13-13h142q12 0 12 13v74H117z" fill="#fff"/>
+<path d="M284 204h61l47 49v40h-98z" fill="url(#gold)"/>
+<path d="M302 220v33h59l-30-33z" fill="#145c3b"/>
+<path d="M117 243h267v32H117z" fill="#f4f7f4"/>
+<circle cx="180" cy="282" r="30" fill="#103e2b" stroke="#fff" stroke-width="10"/><circle cx="180" cy="282" r="10" fill="url(#gold)"/>
+<circle cx="337" cy="282" r="30" fill="#103e2b" stroke="#fff" stroke-width="10"/><circle cx="337" cy="282" r="10" fill="url(#gold)"/>
+<!-- tracking arrow -->
+<path d="M106 121h116a23 23 0 0 1 23 23v20" fill="none" stroke="url(#gold)" stroke-width="17" stroke-linecap="round"/>
+<path d="m224 178 21 23 22-23" fill="none" stroke="url(#gold)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
