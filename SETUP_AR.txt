@@ -1,0 +1,13 @@
+إعداد المزامنة الآمنة (مرة واحدة - مجاني)
+1) console.firebase.google.com ← Add project (عطّل Analytics).
+2) Build ← Authentication ← Get started ← Sign-in method ← فعّل Email/Password.
+3) Build ← Realtime Database ← Create Database ← Start in locked mode.
+4) تبويب Rules ← امسح المحتوى والصق ثم Publish:
+{"rules":{".read":false,".write":false,"users":{"$uid":{".read":"auth != null && auth.uid === $uid",".write":"auth != null && auth.uid === $uid"}}}}
+5) Project settings (⚙) ← General ← Your apps ← أضف تطبيق Web (</>) ← انسخ apiKey.
+   رابط القاعدة تجده أعلى صفحة Realtime Database (https://....firebaseio.com).
+6) انشر هذا المجلد على GitHub Pages أو Netlify Drop، وافتح الرابط وثبّت التطبيق.
+7) في التطبيق: ☁ مزامنة ← الصق apiKey ثم الرابط ← بريدك وكلمة مرور قوية ← موافق (حساب جديد) على أول جهاز.
+8) على الجهاز الثاني: نفس الخطوات مع الضغط على إلغاء (تسجيل دخول لحساب موجود).
+9) بعد إنشاء حسابك: Authentication ← Settings ← User actions ← ألغِ تفعيل Enable create (sign-up) حتى لا يسجّل أحد غيرك.
+ملاحظات: التطبيق يعمل دون إنترنت دائماً؛ المزامنة تدمج سجلاً بسجل وتحذف التكرار. خذ نسخة 💾 JSON أسبوعياً.
