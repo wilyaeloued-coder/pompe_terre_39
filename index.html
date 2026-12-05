@@ -138,7 +138,7 @@ const saveCfg=()=>{try{localStorage.setItem('shpcfg',JSON.stringify(cfg))}catch(
 const schedSync=()=>{clearTimeout(syncTm);if(cfg.rt)syncTm=setTimeout(()=>syncNow(),1500)};
 function merge(a,b){const d={...a.del,...b.del},m=new Map();[...a.rec,...b.rec].forEach(r=>{if(r&&r.id&&!d[r.id]&&!m.has(r.id))m.set(r.id,norm0(r))});
 const L=[...m.values()].sort((x,y)=>(x.date+x.id<y.date+y.id?-1:1)),clean=dedupe(L),o=clean.o,keep=new Set(o.map(r=>r.id));lastCleanup={duplicates:clean.duplicates,invalid:clean.invalid};L.forEach(r=>{if(!keep.has(r.id))d[r.id]=Date.now()});return{rec:o,del:d}}
-const idsKey=l=>l.map(r=>r.id).sort().join(',');
+const idsKey=l=>l.map(r=>r.id).sort().join(','),recordsKey=l=>JSON.stringify(l.map(r=>[r.id||'',normalizePlate(r.plate),String(r.date||''),canon(r.dest),safeQty(r.qty),String(r.price||'')]).sort((a,b)=>a[0].localeCompare(b[0]))),deletedKey=d=>Object.keys(d||{}).sort().map(k=>k+':'+d[k]).join('|');
 async function authCall(ep,body){const sec=ep==='token',r=await fetch(sec?'https://securetoken.googleapis.com/v1/token?key='+cfg.key:'https://identitytoolkit.googleapis.com/v1/accounts:'+ep+'?key='+cfg.key,{method:'POST',headers:{'Content-Type':sec?'application/x-www-form-urlencoded':'application/json'},body:sec?body:JSON.stringify(body)}),j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||'auth');return j}
 async function getTok(){if(cfg.idt&&Date.now()<cfg.exp-60000)return cfg.idt;const j=await authCall('token','grant_type=refresh_token&refresh_token='+encodeURIComponent(cfg.rt));cfg.idt=j.id_token;cfg.rt=j.refresh_token;cfg.exp=Date.now()+j.expires_in*1000;cfg.uid=j.user_id;saveCfg();return cfg.idt}
 const sUrl=async()=>{const t=await getTok();return cfg.url.replace(/\/+$/,'')+'/users/'+cfg.uid+'/shp.json?auth='+t};
@@ -155,9 +155,9 @@ async function syncNow(manual){
    if(!g.ok)throw new Error('HTTP '+g.status);
    const et=useEtag?g.headers.get('ETag'):null,j=(await g.json())||{};
    const rem={rec:Array.isArray(j.rec)?j.rec:Object.values(j.rec||{}),del:Object.fromEntries((Array.isArray(j.del)?j.del:Object.values(j.del||{})).map(i=>[i,1]))};
-   const m=merge({rec,del},rem),changed=idsKey(m.rec)!==idsKey(rec);
-   if(changed||Object.keys(m.del).length!==Object.keys(del).length){rec=m.rec;del=m.del;prevIds=new Set(rec.map(r=>r.id));persist();if(changed)draw()}
-   if(idsKey(m.rec)!==idsKey(rem.rec)||Object.keys(m.del).length!==Object.keys(rem.del).length){const h={'Content-Type':'application/json'};if(et)h['if-match']=et;const put=await fetch(U,{method:'PUT',headers:h,body:JSON.stringify({ts:Date.now(),rec:m.rec,del:Object.keys(m.del)})});if(put.status===412||put.status===401){if(put.status===401)cfg.exp=0;continue}if(!put.ok)throw new Error('HTTP '+put.status)}
+   const m=merge({rec,del},rem),changed=recordsKey(m.rec)!==recordsKey(rec)||deletedKey(m.del)!==deletedKey(del);
+   if(changed){const recordsChanged=recordsKey(m.rec)!==recordsKey(rec);rec=m.rec;del=m.del;prevIds=new Set(rec.map(r=>r.id));persist();if(recordsChanged)draw()}
+   if(recordsKey(m.rec)!==recordsKey(rem.rec)||deletedKey(m.del)!==deletedKey(rem.del)){const h={'Content-Type':'application/json'};if(et)h['if-match']=et;const put=await fetch(U,{method:'PUT',headers:h,body:JSON.stringify({ts:Date.now(),rec:m.rec,del:Object.keys(m.del)})});if(put.status===412||put.status===401){if(put.status===401)cfg.exp=0;continue}if(!put.ok)throw new Error('HTTP '+put.status)}
    completed=true;break;
   }
   if(!completed)throw new Error('تعذّر إكمال المزامنة بعد عدة محاولات');
