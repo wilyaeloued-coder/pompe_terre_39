@@ -5,7 +5,6 @@ const CORE = ['./', './index.html', './manifest.webmanifest', './logo.svg', './i
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(CORE)));
-  self.skipWaiting();
 });
 
 self.addEventListener('message', event => {
