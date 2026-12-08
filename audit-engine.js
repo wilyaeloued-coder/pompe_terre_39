@@ -31,15 +31,17 @@
     const exact = (neg ? '-' : '') + (scale ? raw.slice(0, -scale) + '.' + raw.slice(-scale) : raw);
     return {exact, value: Number(exact)};
   }
+  const defaultNormalizeDest = value => String(value == null ? '' : value).normalize('NFKC').replace(/[ـ\u064b-\u065f\u0670\u200b-\u200f\u202a-\u202e]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().replace(/^ولايه\s+/, '');
   function audit(records, filters) {
     filters = filters || {};
+    const normalizeDest = typeof filters.normalizeDest === 'function' ? filters.normalizeDest : defaultNormalizeDest;
     const eligible = [], excluded = [], duplicatesByDay = new Map(), plateDates = new Map();
     for (const r of (Array.isArray(records) ? records : [])) {
       const plate = String(r && r.plate != null ? r.plate : ''), date = String(r && r.date || ''), dest = String(r && r.dest || '').trim();
       const q = decimalParts(r && r.qty);
       const reason = isSummary(plate) ? 'صف إجمالي وليس سجل شاحنة' : !cleanPlate(plate) ? 'ترقيم مفقود' : !q || q.digits <= 0n ? 'كمية غير صالحة' : !validDate(date) ? 'تاريخ غير صالح' : !dest ? 'وجهة مفقودة' : '';
       if (reason) { excluded.push({record:r, reason}); continue; }
-      if ((filters.from && date < filters.from) || (filters.to && date > filters.to) || (filters.dest && dest !== filters.dest)) continue;
+      if ((filters.from && date < filters.from) || (filters.to && date > filters.to) || (filters.dest && normalizeDest(dest) !== normalizeDest(filters.dest))) continue;
       eligible.push(r);
       const pk = cleanPlate(plate), dk = pk + '|' + date;
       if (!duplicatesByDay.has(dk)) duplicatesByDay.set(dk, []);
@@ -59,7 +61,7 @@
     };
     const days = groups(r=>r.date), weeks = groups(r=>{
       const d=new Date(r.date+'T00:00:00Z'), day=d.getUTCDay()||7; d.setUTCDate(d.getUTCDate()-day+1); return d.toISOString().slice(0,10);
-    }), months = groups(r=>r.date.slice(0,7)), destinations = groups(r=>r.dest);
+    }), months = groups(r=>r.date.slice(0,7)), destinations = groups(r=>normalizeDest(r.dest));
     const sameDayDuplicates = [...duplicatesByDay].filter(([,rs])=>rs.length>1).map(([key,rs])=>({key,records:rs,count:rs.length}));
     const crossDay = [...plateDates].filter(([,ds])=>ds.size>1).map(([plate,ds])=>({plate,dates:[...ds.keys()],count:[...ds.values()].reduce((a,b)=>a+b,0)}));
     const groupTotal = sumDecimal(destinations.map(x=>x.sum));

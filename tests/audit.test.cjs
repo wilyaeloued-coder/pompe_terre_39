@@ -54,6 +54,23 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     const sheets=[{n:'07-12-2026',merges:[{r1:0,c1:1,r2:2,c2:1}],g:[['ترقيم الشاحنة','الوجهة','الكمية الموزونة'],['00001.001.01','الوادي','1.10'],['00002.001.01',null,'2.20']]}];
     const out=ctx.extract(sheets); assert.equal(out.length,2); assert.equal(engine.audit(out).total,'3.3');
   });
+  await test('6ب: تهجئات الولاية المختلفة تُجمع كوجهة واحدة دون تعديل السجلات', () => {
+    const rows=[valid('00001.001.01',1,'2026-12-07','أدرار'),valid('00002.001.01',2,'2026-12-07','ادرار'),valid('00003.001.01',3,'2026-12-07',' وِلَايَة أدرار  ')];
+    const a=engine.audit(rows,{dest:'أدرار'});
+    assert.equal(a.eligible,3); assert.equal(a.destinations.length,1); assert.equal(a.destinations[0].sum,'6');
+    assert.deepEqual(rows.map(r=>r.dest),['أدرار','ادرار',' وِلَايَة أدرار  ']);
+  });
+  await test('6ج: أداة توحيد أسماء الولايات في الواجهة تعيد الاسم الرسمي نفسه', () => {
+    const ctx=vm.createContext({});
+    const start=html.indexOf("const W='"); const end=html.indexOf('const normalizePlate',start);
+    assert(start>=0&&end>start); vm.runInContext(html.slice(start,end),ctx);
+    assert.equal(vm.runInContext("groupDest('ادرار')",ctx),'أدرار');
+    assert.equal(vm.runInContext("groupDest('أدرار  ')",ctx),'أدرار');
+    assert.equal(vm.runInContext("groupDest('وِلَايَة أدرار')",ctx),'أدرار');
+    const states=vm.runInContext('W',ctx); assert(states.length>=58);
+    for(const state of states) assert.equal(vm.runInContext(`groupDest(${JSON.stringify('ولاية '+state)})`,ctx),state);
+  });
+
   await test('7: الكمية الفارغة وغير الصالحة مستبعدة ومفسرة', () => {
     const ctx=parserContext();
     const rows=ctx.extract([{n:'07-12-2026',g:[['ترقيم الشاحنة','الوجهة','الكمية الموزونة'],['00001.001.01','الوادي',''],['00002.001.01','الوادي','abc']]}]);
