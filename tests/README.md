@@ -11,6 +11,8 @@ NODE_PATH=/tmp/pompe-playwright/node_modules node tests/legacy_preservation.js
 NODE_PATH=/tmp/pompe-playwright/node_modules node tests/sync_mock.js
 NODE_PATH=/tmp/pompe-playwright/node_modules node tests/security.js
 NODE_PATH=/tmp/pompe-playwright/node_modules node tests/performance_20k.js
+NODE_PATH=/tmp/pompe-playwright/node_modules node tests/accounting_day_delete.js
+NODE_PATH=/tmp/pompe-playwright/node_modules node tests/xlsx_roundtrip.js
 ```
 
 `audit_before.js` يحتفظ بلقطة سلوك ما قبل الإصلاح، بينما بقية الملفات تتحقق من السلوك بعد الإصلاح. `sync_mock.js` يستعمل اعتراضات Playwright فقط ولا يرسل طلبات إلى Firebase الحقيقي.
