@@ -31,10 +31,9 @@
     const exact = (neg ? '-' : '') + (scale ? raw.slice(0, -scale) + '.' + raw.slice(-scale) : raw);
     return {exact, value: Number(exact)};
   }
-  const defaultNormalizeDest = value => String(value == null ? '' : value).normalize('NFKC').replace(/[ـ\u064b-\u065f\u0670\u200b-\u200f\u202a-\u202e]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().replace(/^ولايه\s+/, '');
   function audit(records, filters) {
     filters = filters || {};
-    const normalizeDest = typeof filters.normalizeDest === 'function' ? filters.normalizeDest : defaultNormalizeDest;
+    const normalizeDest = typeof filters.normalizeDest === 'function' ? filters.normalizeDest : (root.WilayaCatalog ? root.WilayaCatalog.group : value => String(value == null ? '' : value).trim());
     const eligible = [], excluded = [], duplicatesByDay = new Map(), plateDates = new Map();
     for (const r of (Array.isArray(records) ? records : [])) {
       const plate = String(r && r.plate != null ? r.plate : ''), date = String(r && r.date || ''), dest = String(r && r.dest || '').trim();

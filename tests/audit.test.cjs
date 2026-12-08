@@ -4,6 +4,7 @@ const assert = require('assert/strict');
 const path = require('path');
 const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const catalog = require('../wilayas.js');
 const engine = require('../audit-engine.js');
 
 function parserContext() {
@@ -14,7 +15,7 @@ function parserContext() {
   const duplicates = html.slice(html.indexOf('const plateDuplicateKey='), html.indexOf('const mapK='));
   const writer = html.slice(html.indexOf('/* ---------- كتابة xlsx بنفس شكل ملف الحصيلة ---------- */'), html.indexOf('/*UI*/'));
   const csv = html.slice(html.indexOf('const csvCell='), html.indexOf('const isoDate='));
-  const ctx = {console, TextEncoder, TextDecoder, Date, Map, Set, Number, String, Array, Math, RegExp, JSON,
+  const ctx = {console, TextEncoder, TextDecoder, Date, Map, Set, Number, String, Array, Math, RegExp, JSON, WilayaCatalog:catalog,
     Blob, Response, DecompressionStream, Uint8Array, DataView, BigInt};
   vm.createContext(ctx);
   vm.runInContext(helpers + persistence + parser + duplicates + writer + csv, ctx);
@@ -61,14 +62,52 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     assert.deepEqual(rows.map(r=>r.dest),['أدرار','ادرار',' وِلَايَة أدرار  ']);
   });
   await test('6ج: أداة توحيد أسماء الولايات في الواجهة تعيد الاسم الرسمي نفسه', () => {
-    const ctx=vm.createContext({});
-    const start=html.indexOf("const W='"); const end=html.indexOf('const normalizePlate',start);
+    const ctx=vm.createContext({WilayaCatalog:catalog});
+    const start=html.indexOf('const W=WilayaCatalog.names'); const end=html.indexOf('const normalizePlate',start);
     assert(start>=0&&end>start); vm.runInContext(html.slice(start,end),ctx);
     assert.equal(vm.runInContext("groupDest('ادرار')",ctx),'أدرار');
     assert.equal(vm.runInContext("groupDest('أدرار  ')",ctx),'أدرار');
     assert.equal(vm.runInContext("groupDest('وِلَايَة أدرار')",ctx),'أدرار');
     const states=vm.runInContext('W',ctx); assert.equal(states.length,69); assert.equal(states[15],'الجزائر العاصمة');
     for(const state of states) assert.equal(vm.runInContext(`groupDest(${JSON.stringify('ولاية '+state)})`,ctx),state);
+  });
+  await test('6د: المرادفات والصيغ البديلة تُوحّد دون مطابقة جزئية', () => {
+    const expected = new Map([
+      ['الجزائر','الجزائر العاصمة'],['ولاية الجزائر','الجزائر العاصمة'],['16 - الجزائر','الجزائر العاصمة'],['Alger','الجزائر العاصمة'],
+      ['Oran','وهران'],['وهران.','وهران'],['وهران (حي)','وهران'],['تيزي-وزو','تيزي وزو'],['ايليزي','إليزي'],['إيليزي','إليزي'],
+      ['عين الدفلة','عين الدفلى'],['عين تيموشنت','عين تموشنت'],['ورڤلة','ورقلة'],['وادي سوف','الوادي'],['برج بوعريرج','برج بوعريريج'],
+      ['تامنغست','تمنراست'],['تمنغست','تمنراست'],['مسيلة','المسيلة'],['توقرت','تقرت'],['إن قزام','عين قزام'],['إن صالح','عين صالح'],
+      ['المنيعة (غرداية)','المنيعة'],['عين وسارا','عين وسارة'],['بو سعادة','بوسعادة'],['بير العاتر','بئر العاتر']
+    ]);
+    for (const [input,name] of expected) assert.equal(catalog.canon(input),name,input);
+    assert.equal(catalog.group('البرج'),'غير معروف');
+    assert.equal(catalog.canon('ميلة'),'ميلة'); assert.notEqual(catalog.canon('ميلة'),'المسيلة');
+    assert.equal(catalog.canon('البيض'),'البيض'); assert.notEqual(catalog.canon('البيض'),'الأبيض سيدي الشيخ');
+    assert.equal(catalog.table.length,69);
+    const aliasOwners=new Map(); for(const entry of catalog.table) for(const alias of entry.aliases){const key=catalog.dk(alias);if(aliasOwners.has(key))assert.equal(aliasOwners.get(key),entry.name,`alias collision: ${alias}`);else aliasOwners.set(key,entry.name)}
+    assert.equal(new Set(catalog.table.map(x=>x.name)).size,69);
+  });
+  await test('6هـ: محرك التدقيق والواجهة يجمعان المرادفات في وجهة واحدة', () => {
+    const rows=['الجزائر','ولاية الجزائر','16 - الجزائر','Alger','الجزائر العاصمة'].map((dest,i)=>valid(`0000${i+1}.001.01`,i+1,'2026-12-07',dest));
+    const a=engine.audit(rows,{normalizeDest:catalog.group});
+    assert.equal(a.destinations.length,1); assert.equal(a.destinations[0].key,'الجزائر العاصمة'); assert.equal(a.total,'15'); assert.equal(a.destinationTotal,'15');
+  });
+  await test('6و-1: الوجهة غير المعروفة محفوظة كمجموعة منفصلة ولا تدخل عداد الولايات', () => {
+    const ctx=vm.createContext({WilayaCatalog:catalog});
+    const start=html.indexOf('const W=WilayaCatalog.names'); const end=html.indexOf('const normalizePlate',start);
+    const rows=[valid('00001.001.01',1,'2026-12-07','البرج'),valid('00002.001.01',2,'2026-12-07','وهران')];
+    ctx.rows=rows;
+    const result=vm.runInContext(`${html.slice(start,end)};groupDest('البرج')`,ctx);
+    const knownCount=new Set(rows.filter(r=>catalog.isKnown(r.dest)).map(r=>catalog.canon(r.dest))).size;
+    assert.equal(result,'غير معروف');
+    assert.equal(knownCount,1);
+    assert.equal(rows[0].dest,'البرج');
+  });
+  await test('6و: استيراد عشر صيغ لولاية واحدة يحافظ على العدد والمجموع', () => {
+    const ctx=parserContext(), variants=['الجزائر','ولاية الجزائر','16 - الجزائر','Alger','الجزائر العاصمة','(16) الجزائر','الجزائر.','Alger.','ولاية 16 - الجزائر','الجزائر (وسط)'];
+    const g=[['ترقيم الشاحنة','الوجهة','الكمية الموزونة'],...variants.map((dest,i)=>[`000${String(i+1).padStart(2,'0')}.001.01`,dest,'1'])];
+    const out=ctx.extract([{n:'07-12-2026',g}]); const a=engine.audit(out,{normalizeDest:catalog.group});
+    assert.equal(out.length,10); assert.equal(a.destinations.length,1); assert.equal(a.total,'10'); assert.equal(a.destinationTotal,'10');
   });
 
   await test('7: الكمية الفارغة وغير الصالحة مستبعدة ومفسرة', () => {
