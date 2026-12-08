@@ -84,10 +84,37 @@ for(let si=0;si<names.length;si++){const x=await rd_(names[si]),g=[];
 for(const m of x.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){const at=m[1],body=m[2]||'',r=/\br="([A-Z]+\d+)"/.exec(at);if(!r)continue;const t=(/\bt="(\w+)"/.exec(at)||[])[1],v=/<v>([\s\S]*?)<\/v>/.exec(body);let val=null;
 if(t==='inlineStr')val=tx(body);else if(v)val=t==='s'?ss[+v[1]]:(t==='str'||t==='e'||t==='b')?unesc(v[1]):v[1];const[ro,co]=cref(r[1]);(g[ro]=g[ro]||[])[co]=val}
 const merges=[...x.matchAll(/<mergeCell\b[^>]*ref="([A-Z]+\d+):([A-Z]+\d+)"/g)].map(m=>{const[r1,c1]=cref(m[1]),[r2,c2]=cref(m[2]);return{r1,c1,r2,c2}});out.push({n:nm[si]||'',g,merges})}return out}
-function readCsv(txt){txt=txt.replace(/^\uFEFF/,'');const L=txt.split(/\r?\n/),hl=L.find(l=>l.includes('ترقيم'))||L[0],dl=(hl.match(/;/g)||[]).length>(hl.match(/,/g)||[]).length?';':(hl.includes('\t')?'\t':',');
+function readCsv(txt){txt=txt.replace(/^\uFEFF/,'');const L=txt.split(/\r?\n/),hl=L.find(l=>/ترقيم|رقم\s*الشاحنة|رقم\s*المركبة|لوحة\s*الشاحنة/i.test(l))||L[0],dl=(hl.match(/;/g)||[]).length>(hl.match(/,/g)||[]).length?';':(hl.includes('\t')?'\t':',');
 const rows=[];let r=[],c='',q=false;for(let i=0;i<txt.length;i++){const h=txt[i];if(q){if(h==='"'){if(txt[i+1]==='"'){c+='"';i++}else q=false}else c+=h}else if(h==='"')q=true;else if(h===dl){r.push(c);c=''}else if(h==='\n'||h==='\r'){if(h==='\r'&&txt[i+1]==='\n')i++;r.push(c);rows.push(r);r=[];c=''}else c+=h}r.push(c);rows.push(r);return[{n:'',g:rows}]}
 const summaryKey=v=>String(v??'').normalize('NFKC').replace(/[\u00AD\u061C\u064B-\u065F\u0670\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/[\s:：.,،;؛/_\-–—()٠-٩۰-۹0-9]+/g,'').toLowerCase();const isSummaryPlate=v=>/^(?:المجموع|مجموع|الاجمالي|اجمالي|total|grandtotal|subtotal|soustotal|somme|sommetotale)/i.test(summaryKey(v));const isSummaryRow=cs=>cs.some(x=>isSummaryPlate(x));
-function extract(sheets){const out=[],errors=[];let skippedSummary=0;sheets.forEach(({n,g,merges=[]},si)=>{let M=null,sheetDate=pd(n),dest='';const mergedValue=(ri,ci)=>{const m=merges.find(x=>x.c1===ci&&x.c2===ci&&x.r1<ri&&ri<=x.r2);return m?(g[m.r1]||[])[ci]??null:null};for(let i=0;i<g.length;i++){const r=g[i]||[],cs=Array.from(r,x=>x==null?'':String(x));if(cs.every(x=>!x.trim()))continue;if(isSummaryRow(cs)){skippedSummary++;continue}if(cs.some(x=>x.includes('ترقيم'))){M={};cs.forEach((x,j)=>{if(x.includes('ترقيم'))M.p=j;else if(x.includes('التاريخ'))M.d=j;else if(x.trim().startsWith('الوج'))M.t=j;else if(x.includes('الكمية'))M.q=j;else if(x.includes('سعر'))M.s=j});dest='';continue}const h=cs.find(x=>x.includes('حصيلة'));if(h){sheetDate=pd(h)||sheetDate;continue}if(!M||M.p==null||M.q==null)continue;if(isSummaryPlate(cs[M.p]||'')){skippedSummary++;continue}const pl=cleanPlate(cs[M.p]||''),qs=r[M.q],q=parseQty(qs),rowDateRaw=M.d!=null?(r[M.d]!=null?r[M.d]:mergedValue(i,M.d)):null,rowDate=rowDateRaw==null?'':String(rowDateRaw).trim(),date=rowDate?pd(rowDate):sheetDate;const rawDest=M.t!=null?(cs[M.t]||'').trim():'';if(rawDest&&/[^\d.\s]/.test(rawDest))dest=canon(rawDest);const reasons=[];if(!/\d/.test(pl))reasons.push('ترقيم الشاحنة مفقود أو غير صالح');if(!(Number.isFinite(q)&&q>0))reasons.push('الكمية مفقودة أو يجب أن تكون رقماً أكبر من صفر');if(!validImportDate(date))reasons.push('التاريخ مفقود أو غير صالح');if(!dest)reasons.push('الوجهة مفقودة');const item={plate:pl,date:date||'',dest:dest||'',qty:Number.isFinite(q)?rd(q):0,price:M.s!=null&&/[^\d.\s]/.test(cs[M.s]||'')?cs[M.s].trim().replace(/\s+/g,' '):'',src:`${n||'ورقة '+(si+1)} / سطر ${i+1}`};if(reasons.length)errors.push({...item,reason:reasons.join('؛ ')});else out.push(item)}});out.skippedSummary=skippedSummary;out.errors=errors;return out}
+function extract(sheets){
+ const out=[],errors=[];let skippedSummary=0,nonEmptyRows=0,lastSheetName='';
+ sheets.forEach(({n,g,merges=[]},si)=>{
+  let M=null,sheetDate=pd(n),dest='';lastSheetName=n||('ورقة '+(si+1));
+  const mergedValue=(ri,ci)=>{const m=merges.find(x=>x.c1===ci&&x.c2===ci&&x.r1<ri&&ri<=x.r2);return m?(g[m.r1]||[])[ci]??null:null};
+  for(let i=0;i<g.length;i++){
+   const r=g[i]||[],cs=Array.from(r,x=>x==null?'':String(x));
+   if(cs.every(x=>!x.trim()))continue;nonEmptyRows++;
+   if(isSummaryRow(cs)){skippedSummary++;continue}
+   let pcol=-1,qcol=-1;
+   cs.forEach((x,j)=>{const h=summaryKey(x);
+    if(h.includes('ترقيم')||h.includes('رقمالشاحنة')||h.includes('رقمالمركبة')||h.includes('لوحةالشاحنة')||h.includes('رقماللوحة'))pcol=j;
+    if(!/(?:المجموع|مجموع|اجمال|total|somme|subtotal|grandtotal)/i.test(h)&&/(الكمية|الوزن|وزن|حمولة|قنطار|quantity|weight|load)/i.test(h))qcol=j;
+   });
+   if(pcol>=0&&qcol>=0){M={p:pcol,q:qcol};cs.forEach((x,j)=>{const h=summaryKey(x);if(h.includes('التاريخ')||h==='date'||h.includes('day'))M.d=j;else if(h.includes('الوجهة')||h.includes('الولاية')||h==='destination'||h==='dest'||h==='wilaya'||h==='state')M.t=j;else if((h.includes('سعر')||h==='price'||h==='prix')&&!isSummaryPlate(h))M.s=j});dest='';continue}
+   const h=cs.find(x=>x.includes('حصيلة'));if(h){sheetDate=pd(h)||sheetDate;continue}
+   if(!M||M.p==null||M.q==null)continue;
+   if(isSummaryPlate(cs[M.p]||'')){skippedSummary++;continue}
+   const pl=cleanPlate(cs[M.p]||''),qs=r[M.q],q=parseQty(qs),rowDateRaw=M.d!=null?(r[M.d]!=null?r[M.d]:mergedValue(i,M.d)):null,rowDate=rowDateRaw==null?'':String(rowDateRaw).trim(),date=rowDate?pd(rowDate):sheetDate;
+   const rawDest=M.t!=null?(cs[M.t]||'').trim():'';if(rawDest&&/[^\d.\s]/.test(rawDest))dest=canon(rawDest);
+   const reasons=[];if(!/\d/.test(pl))reasons.push('ترقيم الشاحنة مفقود أو غير صالح');if(!(Number.isFinite(q)&&q>0))reasons.push('الكمية مفقودة أو يجب أن تكون رقماً أكبر من صفر');if(!validImportDate(date))reasons.push('التاريخ مفقود أو غير صالح');if(!dest)reasons.push('الوجهة مفقودة');
+   const item={plate:pl,date:date||'',dest:dest||'',qty:Number.isFinite(q)?rd(q):0,price:M.s!=null&&/[^\d.\s]/.test(cs[M.s]||'')?cs[M.s].trim().replace(/\s+/g,' '):'',src:`${n||'ورقة '+(si+1)} / سطر ${i+1}`};
+   if(reasons.length)errors.push({...item,reason:reasons.join('؛ ')});else out.push(item);
+  }
+ });
+ if(!out.length&&!errors.length&&nonEmptyRows)errors.push({src:lastSheetName||'ملف الاستيراد',plate:'',date:'',dest:'',qty:'',reason:'لم تُقرأ سجلات شاحنات صالحة؛ تعذر التعرف على عنوان رقم الشاحنة والكمية في الملف'});
+ out.skippedSummary=skippedSummary;out.errors=errors;return out
+}
 /* ---------- كتابة xlsx بنفس شكل ملف الحصيلة ---------- */
 const crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 const crc=u=>{let c=-1;for(const b of u)c=crcT[(c^b)&255]^(c>>>8);return(c^-1)>>>0};
