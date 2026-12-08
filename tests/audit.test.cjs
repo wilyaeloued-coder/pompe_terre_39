@@ -67,7 +67,7 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     assert.equal(vm.runInContext("groupDest('ادرار')",ctx),'أدرار');
     assert.equal(vm.runInContext("groupDest('أدرار  ')",ctx),'أدرار');
     assert.equal(vm.runInContext("groupDest('وِلَايَة أدرار')",ctx),'أدرار');
-    const states=vm.runInContext('W',ctx); assert(states.length>=58);
+    const states=vm.runInContext('W',ctx); assert.equal(states.length,69); assert.equal(states[15],'الجزائر العاصمة');
     for(const state of states) assert.equal(vm.runInContext(`groupDest(${JSON.stringify('ولاية '+state)})`,ctx),state);
   });
 
