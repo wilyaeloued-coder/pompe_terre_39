@@ -40,8 +40,26 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       if (overflow) throw new Error(`horizontal overflow at ${width}px`);
     }
+    await page.evaluate(() => {
+      rec = [
+        {id:'repeat-a',plate:'00001.001.01',date:'2026-12-07',dest:'الوادي',qty:1,price:''},
+        {id:'repeat-b',plate:'00001-001-01',date:'2026-12-08',dest:'وهران',qty:2,price:''},
+        {id:'single',plate:'00002.001.01',date:'2026-12-08',dest:'الوادي',qty:3,price:''}
+      ];
+      prevIds = new Set(rec.map(r => r.id));
+      draw(); tab('r');
+    });
+    const sourceSnapshot = await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date])));
+    await page.locator('#dupPlateFilter').selectOption('duplicates');
+    const duplicates = await page.locator('#tb tbody tr').allTextContents();
+    if (duplicates.length !== 2 || !duplicates.join(' ').includes('00001.001.01') || !duplicates.join(' ').includes('00001-001-01')) throw new Error(`duplicate filter mismatch: ${JSON.stringify(duplicates)}`);
+    await page.locator('#dupPlateFilter').selectOption('unique');
+    const unique = await page.locator('#tb tbody tr').allTextContents();
+    if (unique.length !== 1 || !unique[0].includes('00002.001.01')) throw new Error(`unique filter mismatch: ${JSON.stringify(unique)}`);
+    await page.locator('#dupPlateFilter').selectOption('all');
+    if (await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date]))) !== sourceSnapshot) throw new Error('duplicate filter changed stored truck records');
     if (errors.length) throw new Error(`console/page errors: ${errors.join(' | ')}`);
-    console.log('PASS UI: Playwright aliases, unknown destination, 69-count, console, and responsive-width checks');
+    console.log('PASS UI: aliases, unknown destination, 69-count, responsive layout, and cross-day duplicate filter');
   } finally {
     await browser.close();
     server.close();

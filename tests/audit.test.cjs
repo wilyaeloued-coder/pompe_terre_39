@@ -129,6 +129,19 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     assert.equal(imported.length,2); assert.equal(imported[0].plate,rows[0].plate);
     assert.equal(engine.audit(imported).total,engine.audit(rows).total);
   });
+  await test('11: تُقرأ كل الأيام حسب علاقات أوراق XLSX لا حسب اسم sheetN', async () => {
+    const ctx=parserContext();
+    const sheet=(plate,dest,qty)=>`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>ترقيم الشاحنة</t></is></c><c r="B1" t="inlineStr"><is><t>الوجهة</t></is></c><c r="C1" t="inlineStr"><is><t>الكمية الموزونة</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>${plate}</t></is></c><c r="B2" t="inlineStr"><is><t>${dest}</t></is></c><c r="C2"><v>${qty}</v></c></row></sheetData></worksheet>`;
+    const files={
+      'xl/workbook.xml':'<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="2026-12-07" sheetId="1" r:id="rId2"/><sheet name="2026-12-08" sheetId="2" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels':'<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml" Type="worksheet"/><Relationship Id="rId2" Target="worksheets/sheet2.xml" Type="worksheet"/></Relationships>',
+      'xl/worksheets/sheet1.xml':sheet('00002.001.01','وهران','2'),
+      'xl/worksheets/sheet2.xml':sheet('00001.001.01','الوادي','1')
+    };
+    ctx.testFiles=files; const blob=vm.runInContext('zip(testFiles)',ctx),buffer=await blob.arrayBuffer();ctx.testBuffer=buffer;
+    const sheets=await vm.runInContext('readXlsx(testBuffer)',ctx),rows=ctx.extract(sheets);
+    assert.deepEqual(JSON.parse(JSON.stringify(rows.map(r=>[r.plate,r.date]))),[['00001.001.01','2026-12-07'],['00002.001.01','2026-12-08']]);
+  });
   await test('حماية CSV: قيم نصية قد تُفسر كصيغة تُسبق بعلامة نصية', () => {
     const ctx=parserContext();
     assert.equal(vm.runInContext('csvCell("=1+1")',ctx),"'=1+1");
