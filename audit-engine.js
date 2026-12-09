@@ -6,7 +6,7 @@
     const d = new Date(s + 'T00:00:00Z');
     return !Number.isNaN(d.valueOf()) && d.toISOString().slice(0, 10) === s;
   };
-  const cleanPlate = p => String(p == null ? '' : p).replace(/\s+/g, ' ').trim();
+  const cleanPlate = p => { const raw=String(p == null ? '' : p).normalize('NFKC').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,''); const sep=/[\s.\-‐‑‒–—−/\\_،,؛:]+/g, compact=raw.replace(sep,''); const groups=raw.split(sep).filter(Boolean), validGroups=groups.length===3&&/^\d{4,7}$/.test(groups[0])&&/^\d{2,3}$/.test(groups[1])&&/^\d{2}$/.test(groups[2]); return /^\d+$/.test(compact)&&(/^\d{8,12}$/.test(compact)||validGroups)?compact:raw.trim().replace(/\s+/g,' '); };
   const isSummary = p => /^(?:المجموع|مجموع|الاجمالي|اجمالي|total|grandtotal|subtotal|soustotal|somme|sommetotale)/i.test(String(p == null ? '' : p).normalize('NFKC').replace(/[\u0640\u064b-\u065f\u0670\u200b-\u200f\u202a-\u202e]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/[\s:：.,،;؛/_\-–—()٠-٩۰-۹0-9]+/g, '').toLowerCase());
   function decimalParts(value) {
     let s = String(value == null ? '' : value).trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\u066c/g, '').replace(/\u066b/g, '.').replace(/\s/g, '');
@@ -34,7 +34,7 @@
   function audit(records, filters) {
     filters = filters || {};
     const normalizeDest = typeof filters.normalizeDest === 'function' ? filters.normalizeDest : (root.WilayaCatalog ? root.WilayaCatalog.group : value => String(value == null ? '' : value).trim());
-    const eligible = [], excluded = [], duplicatesByDay = new Map(), plateDates = new Map();
+    const eligible = [], excluded = [], duplicatesByDay = new Map();
     for (const r of (Array.isArray(records) ? records : [])) {
       const plate = String(r && r.plate != null ? r.plate : ''), date = String(r && r.date || ''), dest = String(r && r.dest || '').trim();
       const q = decimalParts(r && r.qty);
@@ -45,8 +45,6 @@
       const pk = cleanPlate(plate), dk = pk + '|' + date;
       if (!duplicatesByDay.has(dk)) duplicatesByDay.set(dk, []);
       duplicatesByDay.get(dk).push(r);
-      if (!plateDates.has(pk)) plateDates.set(pk, new Map());
-      plateDates.get(pk).set(date, (plateDates.get(pk).get(date) || 0) + 1);
     }
     const total = sumDecimal(eligible.map(r => r.qty));
     const expectedParsed = filters.expectedTotal == null || String(filters.expectedTotal).trim() === '' ? null : decimalParts(filters.expectedTotal);
@@ -62,7 +60,7 @@
       const d=new Date(r.date+'T00:00:00Z'), day=d.getUTCDay()||7; d.setUTCDate(d.getUTCDate()-day+1); return d.toISOString().slice(0,10);
     }), months = groups(r=>r.date.slice(0,7)), destinations = groups(r=>normalizeDest(r.dest));
     const sameDayDuplicates = [...duplicatesByDay].filter(([,rs])=>rs.length>1).map(([key,rs])=>({key,records:rs,count:rs.length}));
-    const crossDay = [...plateDates].filter(([,ds])=>ds.size>1).map(([plate,ds])=>({plate,dates:[...ds.keys()],count:[...ds.values()].reduce((a,b)=>a+b,0)}));
+    const crossDay = []; // Reuse across dates is valid and is never a duplicate warning.
     const groupTotal = sumDecimal(destinations.map(x=>x.sum));
     return {checked:(Array.isArray(records)?records.length:0), eligible:eligible.length, excluded, total:total.exact, totalValue:total.value,
       dayTotal:sumDecimal(days.map(x=>x.sum)).exact, weekTotal:sumDecimal(weeks.map(x=>x.sum)).exact, monthTotal:sumDecimal(months.map(x=>x.sum)).exact,

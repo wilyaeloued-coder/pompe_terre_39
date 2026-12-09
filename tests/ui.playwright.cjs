@@ -43,7 +43,8 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
     await page.evaluate(() => {
       rec = [
         {id:'repeat-a',plate:'00001.001.01',date:'2026-12-07',dest:'الوادي',qty:1,price:''},
-        {id:'repeat-b',plate:'00001-001-01',date:'2026-12-08',dest:'وهران',qty:2,price:''},
+        {id:'repeat-b',plate:'0000100101',date:'2026-12-07',dest:'وهران',qty:2,price:''},
+        {id:'next-day',plate:'00001-001-01',date:'2026-12-08',dest:'وهران',qty:2,price:''},
         {id:'single',plate:'00002.001.01',date:'2026-12-08',dest:'الوادي',qty:3,price:''}
       ];
       prevIds = new Set(rec.map(r => r.id));
@@ -52,14 +53,40 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
     const sourceSnapshot = await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date])));
     await page.locator('#dupPlateFilter').selectOption('duplicates');
     const duplicates = await page.locator('#tb tbody tr').allTextContents();
-    if (duplicates.length !== 2 || !duplicates.join(' ').includes('00001.001.01') || !duplicates.join(' ').includes('00001-001-01')) throw new Error(`duplicate filter mismatch: ${JSON.stringify(duplicates)}`);
+    if (duplicates.length !== 2 || !duplicates.join(' ').includes('00001.001.01') || !duplicates.join(' ').includes('0000100101')) throw new Error(`same-day duplicate filter mismatch: ${JSON.stringify(duplicates)}`);
     await page.locator('#dupPlateFilter').selectOption('unique');
     const unique = await page.locator('#tb tbody tr').allTextContents();
-    if (unique.length !== 1 || !unique[0].includes('00002.001.01')) throw new Error(`unique filter mismatch: ${JSON.stringify(unique)}`);
+    if (unique.length !== 2 || !unique.join(' ').includes('00001-001-01') || !unique.join(' ').includes('00002.001.01')) throw new Error(`unique-per-day filter mismatch: ${JSON.stringify(unique)}`);
     await page.locator('#dupPlateFilter').selectOption('all');
     if (await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date]))) !== sourceSnapshot) throw new Error('duplicate filter changed stored truck records');
+    await page.evaluate(() => {
+      tab('e');
+      $('#mdt').value = '2026-12-07'; $('#mpl').value = '00001 001 01';
+      $('#mds').value = 'الوادي'; $('#mq').value = '5'; chk();
+    });
+    const manualStatus = await page.locator('#mst').textContent();
+    if (manualStatus.includes('صيغة غير معتادة') || await page.locator('#ma').isDisabled()) throw new Error(`accepted format incorrectly rejected: ${manualStatus}`);
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#ma').click();
+    const preserved = await page.evaluate(() => rec.find(r => r.plate === '00001 001 01'));
+    if (!preserved || preserved.date !== '2026-12-07' || preserved.qty !== 5) throw new Error(`manual plate text/record not preserved: ${JSON.stringify(preserved)}`);
+    await page.locator('#f').setInputFiles({
+      name: 'same-day-review.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('ترقيم الشاحنة,الوجهة,الكمية الموزونة,التاريخ\n00001.001.01,الوادي,7,2026-12-07\n00001.001.01,الوادي,9,2026-12-09\n00001.001.01,الوادي,1,2026-12-07\n', 'utf8')
+    });
+    await page.locator('#importPreview').waitFor({ state: 'visible' });
+    if (await page.locator('#confirmImport').isEnabled()) throw new Error('import allowed before conflict review acknowledgement');
+    if (!(await page.locator('#importErrors').innerText()).includes('اختلاف الكمية')) throw new Error('same-day conflict was not shown in import preview');
+    await page.locator('#ackImportConflicts').check();
+    if (await page.locator('#confirmImport').isDisabled()) throw new Error('import confirmation stayed disabled after conflict acknowledgement');
+    await page.locator('#confirmImport').click();
+    await page.locator('#importPreview').waitFor({ state: 'hidden' });
+    const imported = await page.evaluate(() => rec.filter(r => r.date === '2026-12-09' && r.plate === '00001.001.01'));
+    if (imported.length !== 1 || imported[0].qty !== 9) throw new Error(`new-day import not accepted: ${JSON.stringify(imported)}`);
+    if (!(await page.locator('#rep').innerText()).includes('تحتاج مراجعة أو تصحيحاً')) throw new Error('post-import review rows are not visible');
     if (errors.length) throw new Error(`console/page errors: ${errors.join(' | ')}`);
-    console.log('PASS UI: aliases, unknown destination, 69-count, responsive layout, and cross-day duplicate filter');
+    console.log('PASS UI: aliases, unknown destination, 69-count, responsive layout, same-day duplicate filter, original plate preservation, and import conflict review');
   } finally {
     await browser.close();
     server.close();

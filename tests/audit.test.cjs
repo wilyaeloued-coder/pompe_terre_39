@@ -12,10 +12,10 @@ function parserContext() {
     .split('\n').filter(x => !x.includes('(()=>') && !x.startsWith('const themeBtn') && !x.startsWith('const netBadge') && !x.startsWith('addEventListener')).join('\n');
   const parser = html.slice(html.indexOf('async function inflate'), html.indexOf('/* ---------- كتابة xlsx بنفس شكل ملف الحصيلة ---------- */'));
   const persistence = html.slice(html.indexOf('const norm0='), html.indexOf('async function boot()'));
-  const duplicates = html.slice(html.indexOf('const plateDuplicateKey='), html.indexOf('const mapK='));
+  const duplicates = html.slice(html.indexOf('const plateDuplicateKey='), html.indexOf('const toast='));
   const writer = html.slice(html.indexOf('/* ---------- كتابة xlsx بنفس شكل ملف الحصيلة ---------- */'), html.indexOf('/*UI*/'));
   const csv = html.slice(html.indexOf('const csvCell='), html.indexOf('const isoDate='));
-  const ctx = {console, TextEncoder, TextDecoder, Date, Map, Set, Number, String, Array, Math, RegExp, JSON, WilayaCatalog:catalog,
+  const ctx = {console, TextEncoder, TextDecoder, Date, Map, Set, Number, String, Array, Math, RegExp, JSON, WilayaCatalog:catalog, rec:[],
     Blob, Response, DecompressionStream, Uint8Array, DataView, BigInt};
   vm.createContext(ctx);
   vm.runInContext(helpers + persistence + parser + duplicates + writer + csv, ctx);
@@ -33,13 +33,13 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     const rows = [valid('00001.001.01',100),valid('المجموع 44',26653.02)];
     const a=engine.audit(rows); assert.equal(a.eligible,1); assert.equal(a.excluded.length,1);
   });
-  await test('3: تكرار لوحة بعد إزالة المسافات الزائدة يُعرض دون حذف', () => {
-    const a=engine.audit([valid('00001.001.01',10),valid(' 00001.001.01 ',20)]);
-    assert.equal(a.eligible,2); assert.equal(a.sameDayDuplicates.length,1);
+  await test('3: صيغ التسجيل المختلفة للوحة نفسها في اليوم نفسه تُكتشف دون حذف', () => {
+    const a=engine.audit(['00001.001.01','0000100101','00001-001-01','00001 001 01'].map((p,i)=>valid(p,10+i)));
+    assert.equal(a.eligible,4); assert.equal(a.sameDayDuplicates.length,1);
   });
-  await test('4: اللوحة نفسها في يوم آخر تبقى ويظهر التكرار العابر للأيام', () => {
+  await test('4: اللوحة نفسها في يوم آخر تُقبل بلا تنبيه تكرار', () => {
     const a=engine.audit([valid('00001.001.01',10,'2026-12-07'),valid('00001.001.01',20,'2026-12-08')]);
-    assert.equal(a.eligible,2); assert.equal(a.crossDay.length,1);
+    assert.equal(a.eligible,2); assert.equal(a.sameDayDuplicates.length,0); assert.equal(a.crossDay.length,0);
   });
   await test('5: اللوحة الطويلة والأصفار البادئة نص محفوظ', () => {
     const plate='000012345678901234567890123456';
@@ -49,6 +49,48 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     const ctx=parserContext(), plate='00012 345 67';
     ctx.raw=valid(plate,1);
     assert.equal(vm.runInContext('dedupe([norm0(raw)]).o[0].plate',ctx),plate);
+  });
+  await test('5ج: الأشكال الأربعة تُوحّد إلى نص واحد مع حفظ الأصفار البادئة', () => {
+    const ctx=parserContext(),forms=['01234 - 224 - 39','0123422439','01234.224.39','01234 224 39'];
+    ctx.forms=forms;
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext('forms.map(normalizePlate)',ctx))),Array(4).fill('0123422439'));
+    assert.equal(vm.runInContext('fmtOk(forms[0])&&fmtOk(forms[1])&&fmtOk(forms[2])&&fmtOk(forms[3])',ctx),true);
+    assert.notEqual(vm.runInContext("normalizePlate('AB-123')",ctx),vm.runInContext("normalizePlate('AB123')",ctx));
+    assert.notEqual(engine.cleanPlate('AB-123'),engine.cleanPlate('AB123'));
+    assert.equal(vm.runInContext("fmtOk('1-2-3')",ctx),false);
+    assert.notEqual(vm.runInContext("normalizePlate('1-2-3')",ctx),'123');
+  });
+  await test('5د: الأشكال الأربعة في اليوم نفسه تتعرف كتكرار محتمل', () => {
+    const ctx=parserContext(),forms=['01234 - 224 - 39','0123422439','01234.224.39','01234 224 39'];
+    ctx.rows=forms.map(plate=>({plate,date:'2026-12-07',dest:'الوادي',qty:10,price:''}));
+    const r=ctx.analyzeImportRows(ctx.rows),commit=ctx.addBatch(ctx.rows,false);
+    assert.equal(r.addable,4);assert.equal(r.duplicates,0);assert.equal(r.conflicts,3);
+    assert.equal(commit.A.length,4);assert.equal(commit.D.length,0);assert.equal(commit.C.length,3);
+  });
+  await test('5هـ: الرقم نفسه في يومين مختلفين يُقبل مع إبقاء نص اللوحة الأصلي', () => {
+    const ctx=parserContext();ctx.rec=[];ctx.rows=[valid('01234 - 224 - 39',10,'2026-12-07'),valid('0123422439',20,'2026-12-08')];
+    const r=ctx.addBatch(ctx.rows,false);assert.equal(r.A.length,2);assert.equal(r.D.length,0);assert.equal(r.A[0].plate,'01234 - 224 - 39');assert.equal(r.A[1].plate,'0123422439');
+  });
+  await test('5و: اختلاف الوزن في اليوم نفسه مراجعة لا حذف تلقائي', () => {
+    const ctx=parserContext();ctx.rec=[];ctx.rows=[valid('01234.224.39',10),valid('01234-224-39',20)];
+    const analysis=ctx.analyzeImportRows(ctx.rows),commit=ctx.addBatch(ctx.rows,false);
+    assert.equal(analysis.addable,2);assert.equal(analysis.conflicts,1);assert.equal(commit.A.length,2);assert.equal(commit.C.length,1);
+    ctx.rowsForDedupe=[{id:'a',...ctx.rows[0]},{id:'b',...ctx.rows[1]}];
+    assert.equal(vm.runInContext('dedupe(rowsForDedupe).o.length',ctx),2);
+  });
+  await test('5ز: رقم مختلف في اليوم نفسه يُقبل دون تعارض', () => {
+    const ctx=parserContext();ctx.rec=[];ctx.rows=[valid('01234.224.39',10),valid('01235.224.39',20)];
+    const r=ctx.analyzeImportRows(ctx.rows);assert.equal(r.addable,2);assert.equal(r.conflicts,0);assert.equal(r.duplicates,0);
+  });
+  await test('5ح: معرّف السجل نفسه يثبت إعادة النسخة، وتغيير محتواه يظل للمراجعة', () => {
+    const ctx=parserContext(),existing={...valid('00001.001.01',10),id:'stable-id'};
+    ctx.rec=[existing];ctx.rows=[{...existing}];
+    const identical=ctx.analyzeImportRows(ctx.rows),sameCommit=ctx.addBatch(ctx.rows,false);
+    assert.equal(identical.duplicates,1);assert.equal(identical.addable,0);assert.equal(sameCommit.D.length,1);assert.equal(sameCommit.A.length,0);
+    ctx.rows=[{...existing,qty:12}];const changed=ctx.analyzeImportRows(ctx.rows),changedCommit=ctx.addBatch(ctx.rows,false);
+    assert.equal(changed.conflicts,1);assert.equal(changed.addable,1);assert.equal(changedCommit.C.length,1);assert.equal(changedCommit.A.length,1);
+    ctx.rec=[];ctx.rows=[{...existing},{...existing}];const repeatedInBatch=ctx.addBatch(ctx.rows,false);
+    assert.equal(repeatedInBatch.A.length,1);assert.equal(repeatedInBatch.D.length,1);
   });
   await test('6: صفوف وجهة مدمجة/موروثة تُجمع دون تكرار', () => {
     const ctx=parserContext();
