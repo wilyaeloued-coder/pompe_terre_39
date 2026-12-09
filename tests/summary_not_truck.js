@@ -1,0 +1,26 @@
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+(async () => {
+  const browser = await chromium.launch({ headless: true, executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
+  const context = await browser.newContext({ viewport: { width: 1100, height: 900 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !m.text().includes('favicon')) errors.push('console: ' + m.text()); });
+  await page.addInitScript(() => {
+    const rec = [
+      { id: 'a', plate: '01374.291.43', date: '2026-12-08', dest: 'الوادي', qty: 10, price: '' },
+      { id: 'b', plate: '02345.111.22', date: '2026-12-08', dest: 'بسكرة', qty: 12, price: '' },
+      { id: 'total', plate: '39', date: '2026-12-08', dest: '39', qty: 26653.02, price: '' }
+    ];
+    localStorage.setItem('shp4', JSON.stringify({ v: 7, ts: Date.now(), rec, del: {} }));
+  });
+  await page.goto('http://127.0.0.1:8765/index.html', { waitUntil: 'networkidle' });
+  const stats = await page.locator('#st').innerText();
+  const more = await page.locator('#more').innerText();
+  const rowsBefore = await page.locator('#tb tbody tr').count();
+  const result = { stats, more, rowsBefore, errors };
+  console.log(JSON.stringify(result, null, 2));
+  if (!stats.includes('22') || stats.includes('26,653.02') || !more.includes('10') || more.includes('26,653.02') || rowsBefore !== 2 || errors.length) process.exitCode = 1;
+  await browser.close();
+})();
