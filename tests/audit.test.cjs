@@ -76,7 +76,7 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
       ['الجزائر','الجزائر العاصمة'],['ولاية الجزائر','الجزائر العاصمة'],['16 - الجزائر','الجزائر العاصمة'],['Alger','الجزائر العاصمة'],
       ['Oran','وهران'],['وهران.','وهران'],['وهران (حي)','وهران'],['تيزي-وزو','تيزي وزو'],['ايليزي','إليزي'],['إيليزي','إليزي'],
       ['عين الدفلة','عين الدفلى'],['عين تيموشنت','عين تموشنت'],['ورڤلة','ورقلة'],['وادي سوف','الوادي'],['برج بوعريرج','برج بوعريريج'],
-      ['تامنغست','تمنراست'],['تمنغست','تمنراست'],['مسيلة','المسيلة'],['توقرت','تقرت'],['إن قزام','عين قزام'],['إن صالح','عين صالح'],
+      ['تامنغست','تمنراست'],['تمنغست','تمنراست'],['مسيلة','المسيلة'],['توقرت','تقرت'],['إن قزام','عين قزام'],['إن صالح','عين صالح'],['شلف','الشلف'],
       ['المنيعة (غرداية)','المنيعة'],['عين وسارا','عين وسارة'],['بو سعادة','بوسعادة'],['بير العاتر','بئر العاتر']
     ]);
     for (const [input,name] of expected) assert.equal(catalog.canon(input),name,input);
@@ -86,6 +86,14 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     assert.equal(catalog.table.length,69);
     const aliasOwners=new Map(); for(const entry of catalog.table) for(const alias of entry.aliases){const key=catalog.dk(alias);if(aliasOwners.has(key))assert.equal(aliasOwners.get(key),entry.name,`alias collision: ${alias}`);else aliasOwners.set(key,entry.name)}
     assert.equal(new Set(catalog.table.map(x=>x.name)).size,69);
+  });
+  await test('6د-أ: سجلات الوجهة «شلف» تُستورد ضمن ولاية الشلف في التاريخ الصحيح', () => {
+    const ctx=parserContext(),g=[['ترقيم الشاحنة','الوجهة','الكمية الموزونة'],
+      ['00001.001.01','شلف','1'],['00002.001.01',null,'2'],['00003.001.01',null,'3'],['00004.001.01',null,'4']];
+    const out=ctx.extract([{n:'2026-11-18',g,merges:[{r1:1,c1:1,r2:4,c2:1}]}]);
+    assert.equal(out.length,4); assert.equal(out.errors.length,0);
+    assert.deepEqual(JSON.parse(JSON.stringify(out.map(r=>[r.dest,r.date]))),Array.from({length:4},()=>['الشلف','2026-11-18']));
+    assert.equal(engine.audit(out,{normalizeDest:catalog.group}).total,'10');
   });
   await test('6هـ: محرك التدقيق والواجهة يجمعان المرادفات في وجهة واحدة', () => {
     const rows=['الجزائر','ولاية الجزائر','16 - الجزائر','Alger','الجزائر العاصمة'].map((dest,i)=>valid(`0000${i+1}.001.01`,i+1,'2026-12-07',dest));
