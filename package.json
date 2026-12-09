@@ -1,0 +1,11 @@
+{
+  "name": "pompe-terre-39",
+  "private": true,
+  "scripts": {
+    "test": "node tests/audit.test.cjs",
+    "test:ui": "node tests/ui.playwright.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.57.0"
+  }
+}
