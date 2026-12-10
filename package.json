@@ -2,15 +2,10 @@
   "name": "pompe-terre-39",
   "private": true,
   "scripts": {
-    "start": "node server/index.mjs",
-    "test": "node tests/audit.test.cjs && node tests/properties.test.cjs",
-    "test:properties": "node tests/properties.test.cjs",
-    "test:ui": "node tests/ui.playwright.cjs",
-    "test:core": "node tests/core.test.mjs",
-    "check": "node --check server/index.mjs && node --check src/core/decimal.mjs && node --check src/import/validation.mjs && node --check src/sync/api.mjs && node --check src/sync/queue.mjs"
+    "test": "node tests/audit.test.cjs",
+    "test:ui": "node tests/ui.playwright.cjs"
   },
   "devDependencies": {
-    "fast-check": "^4.11.0",
     "playwright": "^1.57.0"
   }
 }

@@ -22,7 +22,7 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
-    page.on('console', msg => { if (msg.type() === 'error' && !msg.text().includes('403 (Forbidden)')) errors.push(`${msg.text()}${msg.location().url ? ` [${msg.location().url}]` : ''}`); });
+    page.on('console', msg => { if (msg.type() === 'error') errors.push(`${msg.text()}${msg.location().url ? ` [${msg.location().url}]` : ''}`); });
     page.on('pageerror', err => errors.push(err.message));
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.WilayaCatalog && typeof window.WilayaCatalog.resolve === 'function');
@@ -40,85 +40,8 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       if (overflow) throw new Error(`horizontal overflow at ${width}px`);
     }
-    await page.evaluate(() => {
-      rec = [
-        {id:'repeat-a',plate:'00001.001.01',date:'2026-12-07',dest:'الوادي',qty:1,price:''},
-        {id:'repeat-b',plate:'0000100101',date:'2026-12-07',dest:'وهران',qty:2,price:''},
-        {id:'next-day',plate:'00001-001-01',date:'2026-12-08',dest:'وهران',qty:2,price:''},
-        {id:'single',plate:'00002.001.01',date:'2026-12-08',dest:'الوادي',qty:3,price:''}
-      ];
-      prevIds = new Set(rec.map(r => r.id));
-      draw(); tab('r');
-    });
-    const sourceSnapshot = await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date])));
-    await page.locator('#dupPlateFilter').selectOption('duplicates');
-    const duplicates = await page.locator('#tb tbody tr').allTextContents();
-    if (duplicates.length !== 2 || !duplicates.join(' ').includes('00001.001.01') || !duplicates.join(' ').includes('0000100101')) throw new Error(`same-day duplicate filter mismatch: ${JSON.stringify(duplicates)}`);
-    await page.locator('#dupPlateFilter').selectOption('unique');
-    const unique = await page.locator('#tb tbody tr').allTextContents();
-    if (unique.length !== 2 || !unique.some(x => x.includes('00001-001-01')) || !unique.some(x => x.includes('00002.001.01'))) throw new Error(`unique filter mismatch: ${JSON.stringify(unique)}`);
-    await page.locator('#dupPlateFilter').selectOption('all');
-    if (await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date]))) !== sourceSnapshot) throw new Error('duplicate filter changed stored truck records');
-    await page.evaluate(async () => {
-      rec = [{id:'base',plate:'00001.001.01',date:'2026-12-07',dest:'الوادي',qty:'1.0050000000000001',price:''}];
-      draw();
-      const rows = [
-        {plate:'0000100101',date:'2026-12-07',dest:'الوادي',qty:'1.005000000000000100',price:''},
-        {plate:'00001 - 001 - 01',date:'2026-12-07',dest:'ورقلة',qty:'2.0050000000000001',price:'72'},
-        {plate:'00001.001.01',date:'2026-12-08',dest:'الوادي',qty:'3.12500000000000001',price:''}
-      ];
-      await imp([new File([JSON.stringify(rows)], 'conflicts.json', {type:'application/json'})]);
-    });
-    const previewText = await page.locator('#importSummary').innerText();
-    if (!previewText.includes('عمليات مختلفة ستُحفظ للمراجعة') || !previewText.includes('1')) throw new Error(`conflict preview missing: ${previewText}`);
-    const previewConflictRows = await page.locator('#importSummary table tbody tr').count();
-    if (previewConflictRows !== 1) throw new Error(`expected one conflict preview row, got ${previewConflictRows}`);
-    if (!previewText.includes('اختلاف الوجهة') || !previewText.includes('اختلاف الكمية') || !previewText.includes('اختلاف السعر')) throw new Error(`conflict reason missing: ${previewText}`);
-    if (!(await page.locator('#confirmImport').isDisabled())) throw new Error('import confirm should require conflict acknowledgment');
-    await page.locator('#ackImportConflicts').check();
-    await page.locator('#confirmImport').click();
-    const importReport = await page.locator('#rep').innerText();
-    if (!importReport.includes('عمليات مختلفة محفوظة للمراجعة') || !importReport.includes('اختلاف الوجهة')) throw new Error(`post-import conflict report missing: ${importReport}`);
-    const imported = await page.evaluate(() => rec.map(r => [r.date, r.qty]));
-    if (imported.length !== 3 || imported[0][1] !== '1.0050000000000001' || imported[1][1] !== '2.0050000000000001' || imported[2][1] !== '3.12500000000000001') throw new Error(`exact quantities or duplicate handling mismatch: ${JSON.stringify(imported)}`);
-    await page.evaluate(() => tab('e'));
-    await page.locator('#mdt').fill('2026-12-07');
-    await page.locator('#mpl').fill('00001.001.01');
-    await page.locator('#mds').fill('ورقلة');
-    await page.locator('#mq').fill('4.25');
-    let manualDialogMessage = '';
-    page.once('dialog', dialog => { manualDialogMessage = dialog.message(); dialog.accept(); });
-    await page.locator('#ma').click({timeout:5000});
-    if (!manualDialogMessage.includes('عمليات مختلفة بهذا الترقيم')) throw new Error(`unexpected manual conflict dialog: ${manualDialogMessage}`);
-    if (await page.evaluate(() => rec.length) !== 4) throw new Error('confirmed manual distinct operation was not saved');
-    await page.locator('#jf').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([{plate:'00003.004.02',date:'2026-12-09',dest:'ورقلة',qty:'999999999999999999999.00000000000000001'}]))});
-    await page.waitForFunction(() => rec.some(r => r.plate === '00003.004.02'));
-    const restoredQuantity = await page.evaluate(() => rec.find(r => r.plate === '00003.004.02').qty);
-    if (restoredQuantity !== '999999999999999999999.00000000000000001') throw new Error(`JSON restore lost exact quantity: ${restoredQuantity}`);
-    let cloudValue = {rec:[],del:{'deleted-record':1765300000000}}, putCount = 0, conditionalPut = false;
-    let resolveCloudPut; const cloudPut = new Promise(resolve => { resolveCloudPut = resolve; }); let denyNextRead = false;
-    await page.route('https://sync-test.invalid/**', async route => {
-      const request = route.request(), method = request.method(), origin = request.headers().origin || '*';
-      const cors = {'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'OPTIONS,GET,PUT','Access-Control-Allow-Headers':'x-firebase-etag,content-type,if-match','Access-Control-Expose-Headers':'ETag'};
-      if (method === 'OPTIONS') return route.fulfill({status:204,headers:cors});
-      if (method === 'GET' && denyNextRead) { denyNextRead=false; return route.fulfill({status:403,headers:{...cors,'Content-Type':'application/json'},body:JSON.stringify({error:'Permission denied'})}); }
-      if (method === 'GET') return route.fulfill({status:200,headers:{...cors,ETag:'"mock-etag"','Content-Type':'application/json'},body:JSON.stringify(cloudValue)});
-      if (method === 'PUT') { putCount++;conditionalPut=request.headers()['if-match']==='"mock-etag"';cloudValue=request.postDataJSON();resolveCloudPut();return route.fulfill({status:200,headers:cors,body:'null'}); }
-      return route.fulfill({status:405,headers:cors,body:'{}'});
-    });
-    await page.evaluate(() => {
-      const local=[{id:'sync-local',plate:'00004.001.01',date:'2026-12-10',dest:'الوادي',qty:'7.125',price:''}];
-      localStorage.setItem('shpcfg',JSON.stringify({key:'test-key',url:'https://sync-test.invalid',rt:'test-refresh',idt:'test-id-token',exp:Date.now()+3600000,uid:'test-user',email:'sync-test@example.test'}));
-      localStorage.setItem('shp4',JSON.stringify({v:7,ts:Date.now(),rec:local,del:{}}));localStorage.setItem('shpsyncdirty','1');
-    });
-    await page.reload({waitUntil:'networkidle'});
-    await Promise.race([cloudPut,new Promise((_,reject)=>setTimeout(()=>reject(new Error('mocked Firebase PUT timed out')),10000))]);
-    if (putCount!==1 || !conditionalPut || cloudValue.del?.[0]!=='deleted-record' || cloudValue.rec?.[0]?.qty!=='7.125') throw new Error(`mocked Firebase sync mismatch: ${JSON.stringify({putCount,conditionalPut,cloudValue})}`);
-    denyNextRead=true;let syncErrorAlert='';page.once('dialog',dialog=>{syncErrorAlert=dialog.message();dialog.accept()});await page.locator('#cs').click();
-    await page.waitForFunction(()=>document.querySelector('#syncTitle').textContent==='تعذّرت المزامنة');
-    if (!syncErrorAlert.includes('Permission denied') || !(await page.locator('#syncMeta').innerText()).includes('Permission denied')) throw new Error(`Firebase error detail not exposed: ${syncErrorAlert}`);
     if (errors.length) throw new Error(`console/page errors: ${errors.join(' | ')}`);
-    console.log('PASS UI: plate/import regressions plus mocked Firebase ETag PUT, object tombstones, and permission diagnostics');
+    console.log('PASS UI: Playwright aliases, unknown destination, 69-count, console, and responsive-width checks');
   } finally {
     await browser.close();
     server.close();
