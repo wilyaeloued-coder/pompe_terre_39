@@ -82,6 +82,7 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
     });
     const previewText = await page.locator('#importSummary').innerText();
     if (!previewText.includes('عمليات مختلفة ستُحفظ للمراجعة') || !previewText.includes('1')) throw new Error(`conflict preview missing: ${previewText}`);
+    if (!previewText.includes('لم يُضف أي سجل من هذا الملف بعد') || !previewText.includes('حتى السجلات غير المتعارضة')) throw new Error(`import acknowledgment warning missing: ${previewText}`);
     const previewConflictRows = await page.locator('#importSummary table tbody tr').count();
     if (previewConflictRows !== 1) throw new Error(`expected one conflict preview row, got ${previewConflictRows}`);
     if (!previewText.includes('اختلاف الوجهة') || !previewText.includes('اختلاف الكمية') || !previewText.includes('اختلاف السعر')) throw new Error(`conflict reason missing: ${previewText}`);

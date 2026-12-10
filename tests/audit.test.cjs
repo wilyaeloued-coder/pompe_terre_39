@@ -171,6 +171,9 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
       ['المنيعة (غرداية)','المنيعة'],['عين وسارا','عين وسارة'],['بو سعادة','بوسعادة'],['بير العاتر','بئر العاتر']
     ]);
     for (const [input,name] of expected) assert.equal(catalog.canon(input),name,input);
+    const sourceVariants=new Map([['مستعانم','مستغانم'],['تسمسيلت','تيسمسيلت'],['تيسمسلت','تيسمسيلت'],['عين دفلى','عين الدفلى'],['بلعباس','سيدي بلعباس'],['برج بوعزريج','برج بوعريريج'],['عبن الدفلى','عين الدفلى'],['أم البوقي','أم البواقي'],['جلفة','الجلفة'],['اسطيف','سطيف'],['قصر البوخاري','قصر البخاري'],['تمتراست','تمنراست'],['سوق اهؤاس','سوق أهراس']]);
+    for (const [input,name] of sourceVariants) assert.equal(catalog.canon(input),name,input);
+    assert.equal(catalog.isKnown('سوق تغزوت'),false); assert.equal(catalog.isKnown('عين ولمان'),false);
     assert.equal(catalog.group('البرج'),'غير معروف');
     assert.equal(catalog.canon('ميلة'),'ميلة'); assert.notEqual(catalog.canon('ميلة'),'المسيلة');
     assert.equal(catalog.canon('البيض'),'البيض'); assert.notEqual(catalog.canon('البيض'),'الأبيض سيدي الشيخ');
@@ -190,6 +193,13 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     const rows=['الجزائر','ولاية الجزائر','16 - الجزائر','Alger','الجزائر العاصمة'].map((dest,i)=>valid(`0000${i+1}.001.01`,i+1,'2026-12-07',dest));
     const a=engine.audit(rows,{normalizeDest:catalog.group});
     assert.equal(a.destinations.length,1); assert.equal(a.destinations[0].key,'الجزائر العاصمة'); assert.equal(a.total,'15'); assert.equal(a.destinationTotal,'15');
+  });
+  await test('6هـ-أ: حصيلة 20/11 تُقبل منها سجلات الجزائر بينما يطلب الإقرار بتعارض مستقل في تيزي وزو', () => {
+    const ctx=parserContext(),g=[['ترقيم الشاحنة','الوجهة','الكمية الموزونة'],['07273-214-26','الجزائر','98'],['33810-212-26','الجزائر العاصمة','132.6'],['03791-217-15','تيزي وزو','103.6'],['03791-217-15','تيزي وزو','103.2']];
+    ctx.sheets=[{n:'20-11-2026 و',g}];const result=vm.runInContext('(()=>{const rows=extract(sheets);return{rows,analysis:analyzeImportRows(rows)}})()',ctx),rows=result.rows,analysis=result.analysis;
+    const alg=rows.filter(r=>r.date==='2026-11-20'&&catalog.canon(r.dest)==='الجزائر العاصمة');
+    assert.equal(alg.length,2);assert.equal(engine.sumDecimal(alg.map(r=>r.qty)).exact,'230.6');
+    assert.equal(analysis.addable,4);assert.equal(analysis.duplicates,0);assert.equal(analysis.conflicts,1);assert.match(analysis.conflictRows[0].reason,/اختلاف الكمية/);
   });
   await test('6و-1: الوجهة غير المعروفة محفوظة كمجموعة منفصلة ولا تدخل عداد الولايات', () => {
     const ctx=vm.createContext({WilayaCatalog:catalog});

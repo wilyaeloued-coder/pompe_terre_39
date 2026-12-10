@@ -4,25 +4,25 @@
 
   const names = 'أدرار|الشلف|الأغواط|أم البواقي|باتنة|بجاية|بسكرة|بشار|البليدة|البويرة|تمنراست|تبسة|تلمسان|تيارت|تيزي وزو|الجزائر العاصمة|الجلفة|جيجل|سطيف|سعيدة|سكيكدة|سيدي بلعباس|عنابة|قالمة|قسنطينة|المدية|مستغانم|المسيلة|معسكر|ورقلة|وهران|البيض|إليزي|برج بوعريريج|بومرداس|الطارف|تندوف|تيسمسيلت|الوادي|خنشلة|سوق أهراس|تيبازة|ميلة|عين الدفلى|النعامة|عين تموشنت|غرداية|غليزان|تيميمون|برج باجي مختار|أولاد جلال|بني عباس|عين صالح|عين قزام|تقرت|جانت|المغير|المنيعة|أفلو|بريكة|القنطرة|بئر العاتر|العريشة|قصر الشلالة|عين وسارة|مسعد|قصر البخاري|بوسعادة|الأبيض سيدي الشيخ'.split('|');
   const aliases = {
-    'أدرار':['Adrar'], 'الشلف':['Chlef','El Asnam','شلف'], 'الأغواط':['Laghouat'], 'أم البواقي':['Oum El Bouaghi','Oum Bouaghi'],
+    'أدرار':['Adrar'], 'الشلف':['Chlef','El Asnam','شلف'], 'الأغواط':['Laghouat'], 'أم البواقي':['Oum El Bouaghi','Oum Bouaghi','أم البوقي'],
     'باتنة':['Batna'], 'بجاية':['Bejaia','Béjaïa'], 'بسكرة':['Biskra'], 'بشار':['Bechar','Béchar'],
-    'البليدة':['Blida'], 'البويرة':['Bouira'], 'تمنراست':['Tamanrasset','Tamanghasset','تامنغست','تمنغست'],
+    'البليدة':['Blida'], 'البويرة':['Bouira'], 'تمنراست':['Tamanrasset','Tamanghasset','تامنغست','تمنغست','تمتراست'],
     'تبسة':['Tebessa','Tébessa'], 'تلمسان':['Tlemcen'], 'تيارت':['Tiaret'], 'تيزي وزو':['Tizi Ouzou','Tizi-Ouzou'],
-    'الجزائر العاصمة':['الجزائر','Alger','Algiers'], 'الجلفة':['Djelfa'], 'جيجل':['Jijel'], 'سطيف':['Setif','Sétif'],
-    'سعيدة':['Saida','Saïda'], 'سكيكدة':['Skikda'], 'سيدي بلعباس':['Sidi Bel Abbes','Sidi Bel Abbès'],
+    'الجزائر العاصمة':['الجزائر','Alger','Algiers'], 'الجلفة':['Djelfa','جلفة'], 'جيجل':['Jijel'], 'سطيف':['Setif','Sétif','اسطيف'],
+    'سعيدة':['Saida','Saïda'], 'سكيكدة':['Skikda'], 'سيدي بلعباس':['Sidi Bel Abbes','Sidi Bel Abbès','بلعباس'],
     'عنابة':['Annaba'], 'قالمة':['Guelma'], 'قسنطينة':['Constantine'], 'المدية':['Medea','Médéa'],
-    'مستغانم':['Mostaganem'], 'المسيلة':['M Sila','M\'Sila','Msila','مسيلة'], 'معسكر':['Mascara'],
+    'مستغانم':['Mostaganem','مستعانم'], 'المسيلة':['M Sila','M\'Sila','Msila','مسيلة'], 'معسكر':['Mascara'],
     'ورقلة':['Ouargla','ورڤلة'], 'وهران':['Oran'], 'البيض':['El Bayadh','El-Bayadh'], 'إليزي':['Illizi','إيليزي','ايليزي'],
-    'برج بوعريريج':['Bordj Bou Arreridj','Bordj Bou Arréridj','برج بوعريرج'], 'بومرداس':['Boumerdes','Boumerdès'],
-    'الطارف':['El Tarf'], 'تندوف':['Tindouf'], 'تيسمسيلت':['Tissemsilt'], 'الوادي':['El Oued','Oued Souf','وادي سوف'],
-    'خنشلة':['Khenchela'], 'سوق أهراس':['Souk Ahras'], 'تيبازة':['Tipaza'], 'ميلة':['Mila'], 'عين الدفلى':['Ain Defla','Aïn Defla','عين الدفلة'],
+    'برج بوعريريج':['Bordj Bou Arreridj','Bordj Bou Arréridj','برج بوعريرج','برج بوعزريج'], 'بومرداس':['Boumerdes','Boumerdès'],
+    'الطارف':['El Tarf'], 'تندوف':['Tindouf'], 'تيسمسيلت':['Tissemsilt','تسمسيلت','تيسمسلت'], 'الوادي':['El Oued','Oued Souf','وادي سوف'],
+    'خنشلة':['Khenchela'], 'سوق أهراس':['Souk Ahras','سوق اهؤاس'], 'تيبازة':['Tipaza'], 'ميلة':['Mila'], 'عين الدفلى':['Ain Defla','Aïn Defla','عين الدفلة','عين دفلى','عبن الدفلى'],
     'النعامة':['Naama','Naâma'], 'عين تموشنت':['Ain Temouchent','Aïn Témouchent','عين تيموشنت'], 'غرداية':['Ghardaia','Ghardaïa'],
     'غليزان':['Relizane'], 'تيميمون':['Timimoun'], 'برج باجي مختار':['Bordj Badji Mokhtar'], 'أولاد جلال':['Ouled Djellal'],
     'بني عباس':['Beni Abbes','Béni Abbès'], 'عين صالح':['Ain Salah','Aïn Salah','إن صالح'], 'عين قزام':['In Guezzam','In-Guezzam','إن قزام'],
     'تقرت':['Touggourt','توقرت'], 'جانت':['Djanet'], 'المغير':['El Mghair','El Meghaier'], 'المنيعة':['El Menia','El Meniaa'],
     'أفلو':['Aflou'], 'بريكة':['Barika'], 'القنطرة':['El Kantara'], 'بئر العاتر':['Bir El Ater','Bir El Ater','بير العاتر'],
     'العريشة':['El Aricha'], 'قصر الشلالة':['Ksar Chellala'], 'عين وسارة':['Ain Oussera','Aïn Oussera','عين وسارا'],
-    'مسعد':['Messaad'], 'قصر البخاري':['Ksar El Boukhari'], 'بوسعادة':['Bou Saada','Boussaada','بو سعادة'],
+    'مسعد':['Messaad'], 'قصر البخاري':['Ksar El Boukhari','قصر البوخاري'], 'بوسعادة':['Bou Saada','Boussaada','بو سعادة'],
     'الأبيض سيدي الشيخ':['El Abiodh Sidi Cheikh','El Abiod Sidi Cheikh']
   };
 
