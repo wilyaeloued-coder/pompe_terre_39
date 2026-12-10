@@ -41,6 +41,13 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     const a=engine.audit([valid('00001.001.01',10,'2026-12-07'),valid('00001.001.01',20,'2026-12-08')]);
     assert.equal(a.eligible,2); assert.equal(a.crossDay.length,1);
   });
+  await test('4ب: عدد الشاحنات المختلفة لا يساوي عدد الرحلات عند تكرار اللوحة عبر الأيام', () => {
+    const ctx=vm.createContext({Set,Map,norm:v=>String(v??'').replace(/\s+/g,' ').trim()});
+    vm.runInContext(html.slice(html.indexOf('const uniqueTruckCount='), html.indexOf('const scope=', html.indexOf('const uniqueTruckCount='))),ctx);
+    ctx.rows=[valid('00001.001.01',10,'2026-12-07'),valid('00001.001.01',20,'2026-12-08'),valid('00002.001.01',30,'2026-12-08')];
+    assert.equal(vm.runInContext('uniqueTruckCount(rows)',ctx),2);
+    assert.equal(ctx.rows.length,3);
+  });
   await test('5: اللوحة الطويلة والأصفار البادئة نص محفوظ', () => {
     const plate='000012345678901234567890123456';
     const a=engine.audit([valid(plate,1)]); assert.equal(a.eligible,1); assert.equal(a.days[0].records[0].plate,plate);
