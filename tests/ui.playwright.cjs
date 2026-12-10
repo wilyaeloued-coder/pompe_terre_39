@@ -41,6 +41,17 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
       if (overflow) throw new Error(`horizontal overflow at ${width}px`);
     }
     await page.evaluate(() => {
+      rec=[{id:'refresh-now',plate:'٠٠٠١٢\u200f،٣٤٥؛٦٧',date:'2026-12-07',dest:'الوادي',qty:'1.005',price:'72.00'}];
+      prevIds=new Set(rec.map(r=>r.id));save();
+    });
+    let immediateAudit=await page.locator('#auditResult').innerText();
+    if (!immediateAudit.includes('1.005') || !(await page.locator('#st').innerText()).includes('1')) throw new Error(`save() failed to immediately refresh the dashboard/audit: ${immediateAudit}`);
+    await page.evaluate(() => { rec[0].qty='2.675';save(); });
+    immediateAudit=await page.locator('#auditResult').innerText();
+    if (!immediateAudit.includes('2.675')) throw new Error(`edit failed to refresh exact audit values immediately: ${immediateAudit}`);
+    await page.evaluate(() => { rec=[];save(); });
+    if (!(await page.locator('#auditResult').innerText()).includes('0') || !(await page.locator('#st').innerText()).includes('0')) throw new Error('delete failed to refresh dashboard/audit immediately');
+    await page.evaluate(() => {
       rec = [
         {id:'repeat-a',plate:'00001.001.01',date:'2026-12-07',dest:'الوادي',qty:1,price:''},
         {id:'repeat-b',plate:'0000100101',date:'2026-12-07',dest:'وهران',qty:2,price:''},

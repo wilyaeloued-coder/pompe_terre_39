@@ -12,8 +12,8 @@
   const plateText = value => String(value == null ? '' : value).normalize('NFKC')
     .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
-    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
-  const plateSeparators = /[\s.\-‐‑‒–—−/\\_،,؛:]+/g;
+    .replace(/[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '');
+  const plateSeparators = /[\s.\-‐‑‒–—−/\\_،,؛;:]+/g;
   function normalizePlate(value) {
     const raw = plateText(value), compact = raw.replace(plateSeparators, ''), groups = raw.split(plateSeparators).filter(Boolean);
     const validGroups = groups.length === 3 && /^\d{4,7}$/.test(groups[0]) && /^\d{2,3}$/.test(groups[1]) && /^\d{2}$/.test(groups[2]);
@@ -65,6 +65,10 @@
     while (parts.scale > 0 && parts.digits % 10n === 0n) { parts.digits /= 10n; parts.scale--; }
     return decimalString(parts);
   }
+  function canonicalPrice(value) {
+    const raw = String(value == null ? '' : value).normalize('NFKC').trim();
+    return raw === '' ? '' : (canonicalDecimal(raw) ?? raw);
+  }
   function sumDecimal(values) {
     const parts = values.map(decimalParts);
     if (parts.some(x => !x)) return {exact: null, value: null};
@@ -80,6 +84,29 @@
     const left = x.digits * (10n ** BigInt(scale - x.scale));
     const right = y.digits * (10n ** BigInt(scale - y.scale));
     return left < right ? -1 : left > right ? 1 : 0;
+  }
+  function ratioDecimal(numerator, denominator, places, multiplier) {
+    const x = decimalParts(numerator), y = decimalParts(denominator), p = Number(places);
+    if (!x || !y || y.digits === 0n || !Number.isSafeInteger(p) || p < 0 || p > 100) return {exact: null, value: null};
+    const sign = (x.digits < 0n) !== (y.digits < 0n) ? -1n : 1n;
+    const top = (x.digits < 0n ? -x.digits : x.digits) * (10n ** BigInt(y.scale + p)) * BigInt(multiplier);
+    const bottom = (y.digits < 0n ? -y.digits : y.digits) * (10n ** BigInt(x.scale));
+    let quotient = top / bottom;
+    if ((top % bottom) * 2n >= bottom) quotient++;
+    const exact = decimalString({digits: sign * quotient, scale: p});
+    return {exact, value: Number(exact)};
+  }
+  const divideDecimal = (numerator, denominator, places = 2) => ratioDecimal(numerator, denominator, places, 1);
+  const percentOf = (numerator, denominator, places = 2) => ratioDecimal(numerator, denominator, places, 100);
+  function absoluteDecimal(value) {
+    const parts = decimalParts(value);
+    return parts ? decimalString({digits: parts.digits < 0n ? -parts.digits : parts.digits, scale: parts.scale}) : null;
+  }
+  function percentChange(value, baseline, places = 0) {
+    const direction = compareDecimal(value, baseline);
+    if (direction == null || compareDecimal(baseline, '0') === 0) return {direction: null, magnitude: null};
+    const difference = sumDecimal([value, '-' + String(baseline)]).exact;
+    return {direction, magnitude: percentOf(absoluteDecimal(difference), absoluteDecimal(baseline), places).exact};
   }
   function divideByPowerOfTen(value, places) {
     const parts = decimalParts(value), n = places == null ? 1 : Number(places);
@@ -104,7 +131,7 @@
     return JSON.stringify([
       destinationIdentity(r.dest, normalizeDest),
       canonicalDecimal(r.qty),
-      String(r.price == null ? '' : r.price).normalize('NFKC').trim()
+      canonicalPrice(r.price)
     ]);
   }
   function sameOperation(a, b, normalizeDest) {
@@ -168,7 +195,7 @@
       filter: {from: filters.from || '', to: filters.to || '', dest: filters.dest || ''}};
   }
 
-  const api = Object.freeze({audit, sumDecimal, decimalParts, normalizeDecimal, formatDecimal, canonicalDecimal, compareDecimal, divideByPowerOfTen,
+  const api = Object.freeze({audit, sumDecimal, decimalParts, normalizeDecimal, formatDecimal, canonicalDecimal, canonicalPrice, compareDecimal, divideDecimal, percentOf, percentChange, divideByPowerOfTen,
     normalizePlate, cleanPlate, hasPlate, isConventionalPlate, validDate, duplicateKey, operationSignature, sameOperation, groupBy});
   root.PompeAudit = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

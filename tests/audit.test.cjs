@@ -65,6 +65,49 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     assert.notEqual(engine.normalizePlate('AB-123'), engine.normalizePlate('AB123'));
     for (const raw of ['000012345678901234567890123456','00001.001.01']) assert.equal(engine.normalizePlate(raw),raw.replace(/[.]/g,''));
   });
+  await test('5ج-ب: الأرقام العربية والفارسية والفواصل ومحارف الاتجاه توحّد المقارنة مع إبقاء النص الأصلي', () => {
+    const original='٠٠٠١٢\u200f،٣٤٥\u200b؛٦٧', normalized='0001234567';
+    assert.equal(engine.normalizePlate(original),normalized);
+    assert.equal(engine.normalizePlate('۰۰۰۱۲,۳۴۵;۶۷'),normalized);
+    const ctx=parserContext();ctx.input=[valid(original,'1.2500'),valid(normalized,'1.25')];
+    const result=vm.runInContext('dedupe(input)',ctx);
+    assert.equal(result.duplicates,1);assert.equal(result.o.length,1);assert.equal(result.o[0].plate,original);
+  });
+  await test('5ج-ج: السعر العشري المكافئ يعد عملية مطابقة، والسعر المختلف يبقى تعارضاً', () => {
+    const a={...valid('00012.345.67','1.005'),price:'72.00'},b={...valid('0001234567','1.0050'),price:'72.0'},c={...b,price:'72.01'};
+    assert.equal(engine.sameOperation(a,b,catalog.group),true);
+    assert.equal(engine.sameOperation(a,c,catalog.group),false);
+    const ctx=parserContext();ctx.input=[a,b,c];const result=vm.runInContext('dedupe(input)',ctx);
+    assert.equal(result.duplicates,1);assert.equal(result.conflicts,1);assert.equal(result.o.length,2);
+  });
+  await test('5ج-د: السجلات بلا تاريخ أو بتاريخ غير صالح تبقى مستقلة ولا تدخل الإحصاء', () => {
+    const ctx=parserContext();ctx.input=[valid('00001.001.01','1',''),valid('0000100101','1',''),valid('00002.001.01','2','2026-02-30')];
+    const result=vm.runInContext('dedupe(input)',ctx),audit=engine.audit(result.o);
+    assert.equal(result.duplicates,0);assert.equal(result.o.length,3);assert.equal(audit.eligible,0);assert.equal(audit.excluded.length,3);
+  });
+  await test('5ج-هـ: اليوم والأسبوع والشهر والوجهات والولايات تتطابق مع الإجمالي الدقيق بعد الاستبعاد', () => {
+    const rows=[valid('00001.001.01','9007199254740993.125','2026-12-07','الوادي'),valid('00002.001.01','0.875','2026-12-08','ورقلة'),valid('00003.001.01','2.00','2026-12-14','الوادي'),valid('00004.001.01','999','2026-02-30'),valid('المجموع','500','2026-12-07'),valid('00005.001.01','0','2026-12-07')];
+    const a=engine.audit(rows,{normalizeDest:catalog.group});
+    assert.equal(a.total,'9007199254740996.000');
+    assert.equal(a.dayTotal,a.total);assert.equal(a.weekTotal,a.total);assert.equal(a.monthTotal,a.total);assert.equal(a.destinationTotal,a.total);assert.equal(a.detailMatches,true);
+    assert.equal(a.eligible,3);assert.equal(a.excluded.length,3);
+  });
+  await test('5ج-و: القسمة والمتوسطات والنسب تُحسب بدقة BigInt حتى للأعداد الكبيرة', () => {
+    assert.equal(engine.divideDecimal('1','3',4).exact,'0.3333');
+    assert.equal(engine.percentOf('1','3',2).exact,'33.33');
+    assert.equal(engine.canonicalDecimal(engine.divideDecimal('99999999999999999999','3',2).exact),'33333333333333333333');
+    assert.deepEqual(engine.percentChange('110','100',0),{direction:1,magnitude:'10'});
+  });
+  await test('5ج-ز: استعادة snapshot تحفظ المحذوفات وتزيل tombstone عن السجلات المستعادة', () => {
+    const ctx=parserContext();
+    ctx.current=[{...valid('00001.001.01','1'),id:'removed'},{...valid('00002.001.01','2'),id:'kept'}];
+    ctx.currentDeletes={older:'100'};
+    ctx.snapshot=[{...valid('00002.001.01','2'),id:'kept'},{...valid('00003.001.01','3'),id:'restored'}];
+    ctx.snapshotDeletes={fromBackup:'200',restored:'300'};
+    const result=vm.runInContext('restoreSnapshotState(current,currentDeletes,snapshot,snapshotDeletes)',ctx);
+    assert.deepEqual(JSON.parse(JSON.stringify(result.rec.map(r=>r.id))),['kept','restored']);
+    assert.equal(result.del.older,'100');assert.equal(result.del.fromBackup,'200');assert.ok(result.del.removed>0);assert.equal('restored' in result.del,false);
+  });
   await test('5د-أ: علامات الحذف السحابية تقرأ معرّفات المفاتيح لا طوابعها الزمنية', () => {
     const start=html.indexOf('const remoteDeletedIds='),end=html.indexOf('const firebaseErrorText=',start);
     assert(start>=0&&end>start);const ctx=vm.createContext({Array,Set,String});vm.runInContext(html.slice(start,end),ctx);
