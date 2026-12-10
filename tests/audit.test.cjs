@@ -13,12 +13,13 @@ function parserContext() {
   const parser = html.slice(html.indexOf('async function inflate'), html.indexOf('/* ---------- كتابة xlsx بنفس شكل ملف الحصيلة ---------- */'));
   const persistence = html.slice(html.indexOf('const norm0='), html.indexOf('async function boot()'));
   const duplicates = html.slice(html.indexOf('const plateDuplicateKey='), html.indexOf('const mapK='));
+  const importLogic = html.slice(html.indexOf('const mapK='), html.indexOf('const toast='));
   const writer = html.slice(html.indexOf('/* ---------- كتابة xlsx بنفس شكل ملف الحصيلة ---------- */'), html.indexOf('/*UI*/'));
   const csv = html.slice(html.indexOf('const csvCell='), html.indexOf('const isoDate='));
-  const ctx = {console, TextEncoder, TextDecoder, Date, Map, Set, Number, String, Array, Math, RegExp, JSON, WilayaCatalog:catalog,
+  const ctx = {console, TextEncoder, TextDecoder, Date, Map, Set, Number, String, Array, Math, RegExp, JSON, WilayaCatalog:catalog, PompeAudit:engine, rec:[],
     Blob, Response, DecompressionStream, Uint8Array, DataView, BigInt};
   vm.createContext(ctx);
-  vm.runInContext(helpers + persistence + parser + duplicates + writer + csv, ctx);
+  vm.runInContext(helpers + persistence + parser + duplicates + importLogic + writer + csv, ctx);
   return ctx;
 }
 const valid = (plate, qty, date='2026-12-07', dest='الوادي') => ({id:plate+date, plate, qty, date, dest, price:''});
@@ -39,21 +40,59 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
   });
   await test('4: اللوحة نفسها في يوم آخر تبقى ويظهر التكرار العابر للأيام', () => {
     const a=engine.audit([valid('00001.001.01',10,'2026-12-07'),valid('00001.001.01',20,'2026-12-08')]);
-    assert.equal(a.eligible,2); assert.equal(a.crossDay.length,1);
+    assert.equal(a.eligible,2); assert.equal(a.sameDayDuplicates.length,0); assert.equal(a.crossDay.length,0);
   });
   await test('5: اللوحة الطويلة والأصفار البادئة نص محفوظ', () => {
     const plate='000012345678901234567890123456';
     const a=engine.audit([valid(plate,1)]); assert.equal(a.eligible,1); assert.equal(a.days[0].records[0].plate,plate);
   });
-  await test('5ب: التطبيع/التنقية لا يغيّران نص اللوحة عند إعادة التحميل', () => {
+  await test('5ب: الصيغ الموحدة تحفظ اللوحة الأصلية والأصفار عند التنقية', () => {
     const ctx=parserContext(), plate='00012 345 67';
     ctx.raw=valid(plate,1);
     assert.equal(vm.runInContext('dedupe([norm0(raw)]).o[0].plate',ctx),plate);
+    ctx.raw.qty='0.123456789012345678900';assert.equal(vm.runInContext('dedupe([norm0(raw)]).o[0].qty',ctx),'0.123456789012345678900');
+    for(const x of ['00012 - 345 - 67','0001234567','00012.345.67','00012 345 67']) assert.equal(engine.normalizePlate(x),'0001234567');
+    for(const x of ['00012 - 345 - 67','0001234567','00012.345.67','00012 345 67']) assert.equal(engine.isConventionalPlate(x),true);
+    for(const x of ['1-2-3','000012345678901234567890123456','AB-123']) assert.equal(engine.isConventionalPlate(x),false);
+  });
+  await test('5ج: التنقية تحذف العملية المطابقة فقط وتبقي تعارض الوزن والوجهة', () => {
+    const ctx=parserContext();ctx.input=[valid('00012 - 345 - 67','1.005','2026-12-07','الوادي'),valid('0001234567','1.0050','2026-12-07','الوادي'),valid('00012.345.67','2.005','2026-12-07','ورقلة'),valid('0001234567','1.005','2026-12-08','الوادي')];
+    const result=vm.runInContext('dedupe(input)',ctx);assert.equal(result.duplicates,1);assert.equal(result.conflicts,1);assert.equal(result.o.length,3);assert.deepEqual(JSON.parse(JSON.stringify(result.o.map(r=>r.plate))),['00012 - 345 - 67','00012.345.67','0001234567']);
+    assert.deepEqual(JSON.parse(JSON.stringify(result.o.map(r=>r.qty))),['1.005','2.005','1.005']);
+  });
+  await test('5ج-أ: الصيغ الرقمية الجزئية واللوحات غير الرقمية لا تتطابق خطأً', () => {
+    assert.notEqual(engine.normalizePlate('1-2-3'), engine.normalizePlate('123'));
+    assert.notEqual(engine.normalizePlate('AB-123'), engine.normalizePlate('AB123'));
+    for (const raw of ['000012345678901234567890123456','00001.001.01']) assert.equal(engine.normalizePlate(raw),raw.replace(/[.]/g,''));
+  });
+  await test('5د-أ: علامات الحذف السحابية تقرأ معرّفات المفاتيح لا طوابعها الزمنية', () => {
+    const start=html.indexOf('const remoteDeletedIds='),end=html.indexOf('const firebaseErrorText=',start);
+    assert(start>=0&&end>start);const ctx=vm.createContext({Array,Set,String});vm.runInContext(html.slice(start,end),ctx);
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("remoteDeletedIds(['id-a','id-b','id-a'])",ctx))),['id-a','id-b']);
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("remoteDeletedIds({'record-17':1765300000000,'record-18':1})",ctx))),['record-17','record-18']);
+    const errorStart=end,errorEnd=html.indexOf('async function firebaseResponseError',errorStart);vm.runInContext(html.slice(errorStart,errorEnd),ctx);
+    assert.equal(vm.runInContext("firebaseErrorText(403,{error:'Permission denied'})",ctx),'Permission denied');
+    assert.equal(vm.runInContext("firebaseErrorText(503,{})",ctx),'HTTP 503');
+  });
+  await test('5ح: معرّف السجل نفسه يكشف إعادة النسخة أو تغيير المحتوى', () => {
+    const ctx=parserContext(),existing={...valid('00001.001.01',10),id:'stable-id'};
+    ctx.rec=[existing];ctx.incoming=[{...existing}];
+    const exact=vm.runInContext('analyzeImportRows(incoming)',ctx),exactCommit=vm.runInContext('addBatch(incoming,false)',ctx);
+    assert.equal(exact.duplicates,1);assert.equal(exact.addable,0);assert.equal(exactCommit.D.length,1);assert.equal(exactCommit.A.length,0);
+    ctx.incoming=[{...existing,qty:12}];const changed=vm.runInContext('analyzeImportRows(incoming)',ctx),changedCommit=vm.runInContext('addBatch(incoming,false)',ctx);
+    assert.equal(changed.conflicts,1);assert.equal(changed.addable,1);assert.equal(changedCommit.C.length,1);assert.equal(changedCommit.A.length,1);
+    ctx.rec=[];ctx.incoming=[{...existing},{...existing}];const repeated=vm.runInContext('addBatch(incoming,false)',ctx);assert.equal(repeated.A.length,1);assert.equal(repeated.D.length,1);
+  });
+  await test('5د: الاستيراد المكرر والتعارض يطابقان المعاينة والتنفيذ', () => {
+    const ctx=parserContext();ctx.rec=[valid('00012 - 345 - 67','1.005','2026-12-07','الوادي')];
+    ctx.incoming=[valid('0001234567','1.0050','2026-12-07','الوادي'),valid('00012.345.67','2.005','2026-12-07','ورقلة'),valid('0001234567','3.125','2026-12-08','الوادي')];
+    const preview=vm.runInContext('analyzeImportRows(incoming)',ctx),commit=vm.runInContext('addBatch(incoming,false)',ctx);ctx.preview=preview;ctx.commit=commit;
+    assert.equal(preview.duplicates,1);assert.equal(preview.addable,2);assert.equal(preview.conflicts,1);assert.equal(commit.D.length,1);assert.equal(commit.A.length,2);assert.equal(commit.C.length,1);assert.equal(vm.runInContext('conflictFingerprint(preview.conflictRows)===conflictFingerprint(commit.C)',ctx),true);assert.equal(commit.A[0].qty,'2.005');assert.equal(commit.A[1].date,'2026-12-08');
   });
   await test('6: صفوف وجهة مدمجة/موروثة تُجمع دون تكرار', () => {
     const ctx=parserContext();
     const sheets=[{n:'07-12-2026',merges:[{r1:0,c1:1,r2:2,c2:1}],g:[['ترقيم الشاحنة','الوجهة','الكمية الموزونة'],['00001.001.01','الوادي','1.10'],['00002.001.01',null,'2.20']]}];
-    const out=ctx.extract(sheets); assert.equal(out.length,2); assert.equal(engine.audit(out).total,'3.3');
+    const out=ctx.extract(sheets); assert.equal(out.length,2); assert.equal(engine.audit(out).total,'3.30');
   });
   await test('6ب: تهجئات الولاية المختلفة تُجمع كوجهة واحدة دون تعديل السجلات', () => {
     const rows=[valid('00001.001.01',1,'2026-12-07','أدرار'),valid('00002.001.01',2,'2026-12-07','ادرار'),valid('00003.001.01',3,'2026-12-07',' وِلَايَة أدرار  ')];
@@ -63,7 +102,7 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
   });
   await test('6ج: أداة توحيد أسماء الولايات في الواجهة تعيد الاسم الرسمي نفسه', () => {
     const ctx=vm.createContext({WilayaCatalog:catalog});
-    const start=html.indexOf('const W=WilayaCatalog.names'); const end=html.indexOf('const normalizePlate',start);
+    const start=html.indexOf('const W=WilayaCatalog.names'); const end=html.indexOf('const fmtOk=',start);
     assert(start>=0&&end>start); vm.runInContext(html.slice(start,end),ctx);
     assert.equal(vm.runInContext("groupDest('ادرار')",ctx),'أدرار');
     assert.equal(vm.runInContext("groupDest('أدرار  ')",ctx),'أدرار');
@@ -102,7 +141,7 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
   });
   await test('6و-1: الوجهة غير المعروفة محفوظة كمجموعة منفصلة ولا تدخل عداد الولايات', () => {
     const ctx=vm.createContext({WilayaCatalog:catalog});
-    const start=html.indexOf('const W=WilayaCatalog.names'); const end=html.indexOf('const normalizePlate',start);
+    const start=html.indexOf('const W=WilayaCatalog.names'); const end=html.indexOf('const fmtOk=',start);
     const rows=[valid('00001.001.01',1,'2026-12-07','البرج'),valid('00002.001.01',2,'2026-12-07','وهران')];
     ctx.rows=rows;
     const result=vm.runInContext(`${html.slice(start,end)};groupDest('البرج')`,ctx);
@@ -144,6 +183,17 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     ctx.importBuffer=buffer; const sheets=await vm.runInContext('readXlsx(importBuffer)',ctx); const imported=ctx.extract(sheets);
     assert.equal(imported.length,2); assert.equal(imported[0].plate,rows[0].plate);
     assert.equal(engine.audit(imported).total,engine.audit(rows).total);
+    const names=sheets.map(x=>x.n);assert(names.includes('ملخص الوجهات'));assert(names.includes('ملخص الأيام'));assert(names.includes('ملخص الأسابيع'));assert(names.includes('ملخص الأشهر'));
+    for(const name of ['ملخص الوجهات','ملخص الأيام','ملخص الأسابيع','ملخص الأشهر']){const sh=sheets.find(x=>x.n===name);assert(sh.g.some(r=>r&&r.includes('581.2'))||sh.g.some(r=>r&&r.includes('581.20')),name+' total row');}
+    assert(sheets.some(sh=>sh.merges.length>0),'daily worksheet keeps merged cells');
+  });
+  await test('10ب: XLSX يحفظ كميات كبيرة وعشرية حتى آخر منزلة عند التصدير وإعادة القراءة', async () => {
+    const ctx=parserContext(), rows=[valid('000000000000000123456.001.01','9007199254740993.125'),valid('00002.001.01','0.000000000000000001')];
+    ctx.testRows=rows;const blob=vm.runInContext('buildXlsx(testRows)',ctx),buffer=await blob.arrayBuffer();ctx.importBuffer=buffer;
+    const sheets=await vm.runInContext('readXlsx(importBuffer)',ctx),imported=ctx.extract(sheets);
+    assert.deepEqual(JSON.parse(JSON.stringify(imported.map(r=>r.qty))),['9007199254740993.125','0.000000000000000001']);
+    assert.equal(engine.audit(imported).total,'9007199254740993.125000000000000001');
+    for(const name of ['ملخص الوجهات','ملخص الأيام','ملخص الأسابيع','ملخص الأشهر']){const sh=sheets.find(x=>x.n===name);assert(sh.g.some(r=>r&&r.includes('9007199254740993.125000000000000001')),name+' preserves exact numeric total');}
   });
   await test('11: تُقرأ كل الأيام حسب علاقات أوراق XLSX لا حسب اسم sheetN', async () => {
     const ctx=parserContext();
