@@ -2,10 +2,12 @@
   "name": "pompe-terre-39",
   "private": true,
   "scripts": {
-    "test": "node tests/audit.test.cjs",
+    "test": "node tests/audit.test.cjs && node tests/properties.test.cjs",
+    "test:properties": "node tests/properties.test.cjs",
     "test:ui": "node tests/ui.playwright.cjs"
   },
   "devDependencies": {
+    "fast-check": "^4.11.0",
     "playwright": "^1.57.0"
   }
 }

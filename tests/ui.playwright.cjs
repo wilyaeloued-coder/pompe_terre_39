@@ -56,37 +56,47 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
     if (duplicates.length !== 2 || !duplicates.join(' ').includes('00001.001.01') || !duplicates.join(' ').includes('0000100101')) throw new Error(`same-day duplicate filter mismatch: ${JSON.stringify(duplicates)}`);
     await page.locator('#dupPlateFilter').selectOption('unique');
     const unique = await page.locator('#tb tbody tr').allTextContents();
-    if (unique.length !== 2 || !unique.join(' ').includes('00001-001-01') || !unique.join(' ').includes('00002.001.01')) throw new Error(`unique-per-day filter mismatch: ${JSON.stringify(unique)}`);
+    if (unique.length !== 2 || !unique.some(x => x.includes('00001-001-01')) || !unique.some(x => x.includes('00002.001.01'))) throw new Error(`unique filter mismatch: ${JSON.stringify(unique)}`);
     await page.locator('#dupPlateFilter').selectOption('all');
     if (await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date]))) !== sourceSnapshot) throw new Error('duplicate filter changed stored truck records');
-    await page.evaluate(() => {
-      tab('e');
-      $('#mdt').value = '2026-12-07'; $('#mpl').value = '00001 001 01';
-      $('#mds').value = 'الوادي'; $('#mq').value = '5'; chk();
+    await page.evaluate(async () => {
+      rec = [{id:'base',plate:'00001.001.01',date:'2026-12-07',dest:'الوادي',qty:'1.0050000000000001',price:''}];
+      draw();
+      const rows = [
+        {plate:'0000100101',date:'2026-12-07',dest:'الوادي',qty:'1.005000000000000100',price:''},
+        {plate:'00001 - 001 - 01',date:'2026-12-07',dest:'ورقلة',qty:'2.0050000000000001',price:'72'},
+        {plate:'00001.001.01',date:'2026-12-08',dest:'الوادي',qty:'3.12500000000000001',price:''}
+      ];
+      await imp([new File([JSON.stringify(rows)], 'conflicts.json', {type:'application/json'})]);
     });
-    const manualStatus = await page.locator('#mst').textContent();
-    if (manualStatus.includes('صيغة غير معتادة') || await page.locator('#ma').isDisabled()) throw new Error(`accepted format incorrectly rejected: ${manualStatus}`);
-    page.once('dialog', dialog => dialog.accept());
-    await page.locator('#ma').click();
-    const preserved = await page.evaluate(() => rec.find(r => r.plate === '00001 001 01'));
-    if (!preserved || preserved.date !== '2026-12-07' || preserved.qty !== 5) throw new Error(`manual plate text/record not preserved: ${JSON.stringify(preserved)}`);
-    await page.locator('#f').setInputFiles({
-      name: 'same-day-review.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from('ترقيم الشاحنة,الوجهة,الكمية الموزونة,التاريخ\n00001.001.01,الوادي,7,2026-12-07\n00001.001.01,الوادي,9,2026-12-09\n00001.001.01,الوادي,1,2026-12-07\n', 'utf8')
-    });
-    await page.locator('#importPreview').waitFor({ state: 'visible' });
-    if (await page.locator('#confirmImport').isEnabled()) throw new Error('import allowed before conflict review acknowledgement');
-    if (!(await page.locator('#importErrors').innerText()).includes('اختلاف الكمية')) throw new Error('same-day conflict was not shown in import preview');
+    const previewText = await page.locator('#importSummary').innerText();
+    if (!previewText.includes('عمليات مختلفة ستُحفظ للمراجعة') || !previewText.includes('1')) throw new Error(`conflict preview missing: ${previewText}`);
+    const previewConflictRows = await page.locator('#importSummary table tbody tr').count();
+    if (previewConflictRows !== 1) throw new Error(`expected one conflict preview row, got ${previewConflictRows}`);
+    if (!previewText.includes('اختلاف الوجهة') || !previewText.includes('اختلاف الكمية') || !previewText.includes('اختلاف السعر')) throw new Error(`conflict reason missing: ${previewText}`);
+    if (!(await page.locator('#confirmImport').isDisabled())) throw new Error('import confirm should require conflict acknowledgment');
     await page.locator('#ackImportConflicts').check();
-    if (await page.locator('#confirmImport').isDisabled()) throw new Error('import confirmation stayed disabled after conflict acknowledgement');
     await page.locator('#confirmImport').click();
-    await page.locator('#importPreview').waitFor({ state: 'hidden' });
-    const imported = await page.evaluate(() => rec.filter(r => r.date === '2026-12-09' && r.plate === '00001.001.01'));
-    if (imported.length !== 1 || imported[0].qty !== 9) throw new Error(`new-day import not accepted: ${JSON.stringify(imported)}`);
-    if (!(await page.locator('#rep').innerText()).includes('تحتاج مراجعة أو تصحيحاً')) throw new Error('post-import review rows are not visible');
+    const importReport = await page.locator('#rep').innerText();
+    if (!importReport.includes('عمليات مختلفة محفوظة للمراجعة') || !importReport.includes('اختلاف الوجهة')) throw new Error(`post-import conflict report missing: ${importReport}`);
+    const imported = await page.evaluate(() => rec.map(r => [r.date, r.qty]));
+    if (imported.length !== 3 || imported[0][1] !== '1.0050000000000001' || imported[1][1] !== '2.0050000000000001' || imported[2][1] !== '3.12500000000000001') throw new Error(`exact quantities or duplicate handling mismatch: ${JSON.stringify(imported)}`);
+    await page.evaluate(() => tab('e'));
+    await page.locator('#mdt').fill('2026-12-07');
+    await page.locator('#mpl').fill('00001.001.01');
+    await page.locator('#mds').fill('ورقلة');
+    await page.locator('#mq').fill('4.25');
+    let manualDialogMessage = '';
+    page.once('dialog', dialog => { manualDialogMessage = dialog.message(); dialog.accept(); });
+    await page.locator('#ma').click({timeout:5000});
+    if (!manualDialogMessage.includes('عمليات مختلفة بهذا الترقيم')) throw new Error(`unexpected manual conflict dialog: ${manualDialogMessage}`);
+    if (await page.evaluate(() => rec.length) !== 4) throw new Error('confirmed manual distinct operation was not saved');
+    await page.locator('#jf').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([{plate:'00003.004.02',date:'2026-12-09',dest:'ورقلة',qty:'999999999999999999999.00000000000000001'}]))});
+    await page.waitForFunction(() => rec.some(r => r.plate === '00003.004.02'));
+    const restoredQuantity = await page.evaluate(() => rec.find(r => r.plate === '00003.004.02').qty);
+    if (restoredQuantity !== '999999999999999999999.00000000000000001') throw new Error(`JSON restore lost exact quantity: ${restoredQuantity}`);
     if (errors.length) throw new Error(`console/page errors: ${errors.join(' | ')}`);
-    console.log('PASS UI: aliases, unknown destination, 69-count, responsive layout, same-day duplicate filter, original plate preservation, and import conflict review');
+    console.log('PASS UI: aliases, 69 wilayas, responsive layout, per-day filters, conflict acknowledgment, manual confirmation, and exact JSON restore');
   } finally {
     await browser.close();
     server.close();
