@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "routes": [
+    { "path": "/api/health", "method": "GET", "description": "Service health and configuration status" },
+    { "path": "/api/rpc/shipment_activate_device", "method": "POST", "description": "Activate a registered shipment device" },
+    { "path": "/api/rpc/shipment_require_device", "method": "POST", "description": "Require a registered shipment device" },
+    { "path": "/api/rpc/shipment_summary", "method": "POST", "description": "Read shipment summary through the server" }
+  ]
+}
