@@ -65,6 +65,15 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     assert.notEqual(engine.normalizePlate('AB-123'), engine.normalizePlate('AB123'));
     for (const raw of ['000012345678901234567890123456','00001.001.01']) assert.equal(engine.normalizePlate(raw),raw.replace(/[.]/g,''));
   });
+  await test('5د-أ: علامات الحذف السحابية تقرأ معرّفات المفاتيح لا طوابعها الزمنية', () => {
+    const start=html.indexOf('const remoteDeletedIds='),end=html.indexOf('const firebaseErrorText=',start);
+    assert(start>=0&&end>start);const ctx=vm.createContext({Array,Set,String});vm.runInContext(html.slice(start,end),ctx);
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("remoteDeletedIds(['id-a','id-b','id-a'])",ctx))),['id-a','id-b']);
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("remoteDeletedIds({'record-17':1765300000000,'record-18':1})",ctx))),['record-17','record-18']);
+    const errorStart=end,errorEnd=html.indexOf('async function firebaseResponseError',errorStart);vm.runInContext(html.slice(errorStart,errorEnd),ctx);
+    assert.equal(vm.runInContext("firebaseErrorText(403,{error:'Permission denied'})",ctx),'Permission denied');
+    assert.equal(vm.runInContext("firebaseErrorText(503,{})",ctx),'HTTP 503');
+  });
   await test('5ح: معرّف السجل نفسه يكشف إعادة النسخة أو تغيير المحتوى', () => {
     const ctx=parserContext(),existing={...valid('00001.001.01',10),id:'stable-id'};
     ctx.rec=[existing];ctx.incoming=[{...existing}];

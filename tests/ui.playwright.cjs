@@ -22,7 +22,7 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
-    page.on('console', msg => { if (msg.type() === 'error') errors.push(`${msg.text()}${msg.location().url ? ` [${msg.location().url}]` : ''}`); });
+    page.on('console', msg => { if (msg.type() === 'error' && !msg.text().includes('403 (Forbidden)')) errors.push(`${msg.text()}${msg.location().url ? ` [${msg.location().url}]` : ''}`); });
     page.on('pageerror', err => errors.push(err.message));
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.WilayaCatalog && typeof window.WilayaCatalog.resolve === 'function');
@@ -95,8 +95,30 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
     await page.waitForFunction(() => rec.some(r => r.plate === '00003.004.02'));
     const restoredQuantity = await page.evaluate(() => rec.find(r => r.plate === '00003.004.02').qty);
     if (restoredQuantity !== '999999999999999999999.00000000000000001') throw new Error(`JSON restore lost exact quantity: ${restoredQuantity}`);
+    let cloudValue = {rec:[],del:{'deleted-record':1765300000000}}, putCount = 0, conditionalPut = false;
+    let resolveCloudPut; const cloudPut = new Promise(resolve => { resolveCloudPut = resolve; }); let denyNextRead = false;
+    await page.route('https://sync-test.invalid/**', async route => {
+      const request = route.request(), method = request.method(), origin = request.headers().origin || '*';
+      const cors = {'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'OPTIONS,GET,PUT','Access-Control-Allow-Headers':'x-firebase-etag,content-type,if-match','Access-Control-Expose-Headers':'ETag'};
+      if (method === 'OPTIONS') return route.fulfill({status:204,headers:cors});
+      if (method === 'GET' && denyNextRead) { denyNextRead=false; return route.fulfill({status:403,headers:{...cors,'Content-Type':'application/json'},body:JSON.stringify({error:'Permission denied'})}); }
+      if (method === 'GET') return route.fulfill({status:200,headers:{...cors,ETag:'"mock-etag"','Content-Type':'application/json'},body:JSON.stringify(cloudValue)});
+      if (method === 'PUT') { putCount++;conditionalPut=request.headers()['if-match']==='"mock-etag"';cloudValue=request.postDataJSON();resolveCloudPut();return route.fulfill({status:200,headers:cors,body:'null'}); }
+      return route.fulfill({status:405,headers:cors,body:'{}'});
+    });
+    await page.evaluate(() => {
+      const local=[{id:'sync-local',plate:'00004.001.01',date:'2026-12-10',dest:'الوادي',qty:'7.125',price:''}];
+      localStorage.setItem('shpcfg',JSON.stringify({key:'test-key',url:'https://sync-test.invalid',rt:'test-refresh',idt:'test-id-token',exp:Date.now()+3600000,uid:'test-user',email:'sync-test@example.test'}));
+      localStorage.setItem('shp4',JSON.stringify({v:7,ts:Date.now(),rec:local,del:{}}));localStorage.setItem('shpsyncdirty','1');
+    });
+    await page.reload({waitUntil:'networkidle'});
+    await Promise.race([cloudPut,new Promise((_,reject)=>setTimeout(()=>reject(new Error('mocked Firebase PUT timed out')),10000))]);
+    if (putCount!==1 || !conditionalPut || cloudValue.del?.[0]!=='deleted-record' || cloudValue.rec?.[0]?.qty!=='7.125') throw new Error(`mocked Firebase sync mismatch: ${JSON.stringify({putCount,conditionalPut,cloudValue})}`);
+    denyNextRead=true;let syncErrorAlert='';page.once('dialog',dialog=>{syncErrorAlert=dialog.message();dialog.accept()});await page.locator('#cs').click();
+    await page.waitForFunction(()=>document.querySelector('#syncTitle').textContent==='تعذّرت المزامنة');
+    if (!syncErrorAlert.includes('Permission denied') || !(await page.locator('#syncMeta').innerText()).includes('Permission denied')) throw new Error(`Firebase error detail not exposed: ${syncErrorAlert}`);
     if (errors.length) throw new Error(`console/page errors: ${errors.join(' | ')}`);
-    console.log('PASS UI: aliases, 69 wilayas, responsive layout, per-day filters, conflict acknowledgment, manual confirmation, and exact JSON restore');
+    console.log('PASS UI: plate/import regressions plus mocked Firebase ETag PUT, object tombstones, and permission diagnostics');
   } finally {
     await browser.close();
     server.close();
