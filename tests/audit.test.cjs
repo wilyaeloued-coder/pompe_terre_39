@@ -62,6 +62,15 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     const sheets=[{n:'07-12-2026',merges:[{r1:0,c1:1,r2:2,c2:1}],g:[['ترقيم الشاحنة','الوجهة','الكمية الموزونة'],['00001.001.01','الوادي','1.10'],['00002.001.01',null,'2.20']]}];
     const out=ctx.extract(sheets); assert.equal(out.length,2); assert.equal(engine.audit(out).total,'3.3');
   });
+  await test('6أ: الورقة الرئيسية للتاريخ تستبعد الورقة الفرعية المتداخلة مع ملاحظة', () => {
+    const ctx=parserContext();
+    const header=['ترقيم الشاحنة','الوجهة','الكمية الموزونة'];
+    const main={n:'07-12-2026',g:[header,['00001.001.01','الوادي','1.10'],['00002.001.01','الوادي','2.20'],['00003.001.01','الوادي','3.30']]};
+    const draft={n:'ورقة1',g:[['حصيلة يوم : 07/12/2026'],header,['00001.001.01','الوادي','1.10']]};
+    const out=ctx.extract([draft,main]);
+    assert.equal(out.length,3); assert.equal(engine.audit(out).total,'6.6');
+    assert.equal(out.sheetNotes.length,1); assert.equal(out.sheetNotes[0].sheet,'ورقة1');
+  });
   await test('6ب: تهجئات الولاية المختلفة تُجمع كوجهة واحدة دون تعديل السجلات', () => {
     const rows=[valid('00001.001.01',1,'2026-12-07','أدرار'),valid('00002.001.01',2,'2026-12-07','ادرار'),valid('00003.001.01',3,'2026-12-07',' وِلَايَة أدرار  ')];
     const a=engine.audit(rows,{dest:'أدرار'});
