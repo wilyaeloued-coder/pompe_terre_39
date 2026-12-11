@@ -70,6 +70,43 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
     if (unique.length !== 2 || !unique.some(x => x.includes('00001-001-01')) || !unique.some(x => x.includes('00002.001.01'))) throw new Error(`unique filter mismatch: ${JSON.stringify(unique)}`);
     await page.locator('#dupPlateFilter').selectOption('all');
     if (await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date]))) !== sourceSnapshot) throw new Error('duplicate filter changed stored truck records');
+    await page.evaluate(() => {
+      rec = [
+        {id:'exact-low',plate:'00003.001.01',date:'2026-12-07',dest:'الوادي',qty:'9007199254740993.125',price:''},
+        {id:'exact-mid',plate:'00004.001.01',date:'2026-12-08',dest:'وهران',qty:'9007199254740993.15',price:''},
+        {id:'exact-high',plate:'00005.001.01',date:'2026-12-09',dest:'ورقلة',qty:'9007199254740993.2',price:''}
+      ];
+      prevIds = new Set(rec.map(r => r.id));
+      draw();
+    });
+    await page.locator('#rqMin').fill('9007199254740993.15');
+    await page.waitForTimeout(350);
+    let filteredQty = await page.locator('#tb tbody tr td:nth-child(5)').allTextContents();
+    if (filteredQty.length !== 2 || !filteredQty.includes('9007199254740993.15') || !filteredQty.includes('9007199254740993.2')) throw new Error(`exact lower quantity filter failed: ${JSON.stringify(filteredQty)}`);
+    await page.locator('button[data-sort="qty"]').click();
+    if (await page.locator('th[data-s="qty"]').getAttribute('aria-sort') !== 'ascending') throw new Error('quantity sort direction is not announced as ascending');
+    filteredQty = await page.locator('#tb tbody tr td:nth-child(5)').allTextContents();
+    if (filteredQty.join('|') !== '9007199254740993.15|9007199254740993.2') throw new Error(`exact ascending quantity sort failed: ${JSON.stringify(filteredQty)}`);
+    await page.locator('button[data-sort="qty"]').click();
+    filteredQty = await page.locator('#tb tbody tr td:nth-child(5)').allTextContents();
+    if (filteredQty.join('|') !== '9007199254740993.2|9007199254740993.15') throw new Error(`exact descending quantity sort failed: ${JSON.stringify(filteredQty)}`);
+    await page.locator('#rqMax').fill('9007199254740993.15');
+    await page.waitForTimeout(350);
+    filteredQty = await page.locator('#tb tbody tr td:nth-child(5)').allTextContents();
+    if (filteredQty.join('|') !== '9007199254740993.15') throw new Error(`exact upper quantity filter failed: ${JSON.stringify(filteredQty)}`);
+    await page.locator('#rqMin').fill('not-a-number');
+    await page.waitForTimeout(350);
+    if (!(await page.locator('#qtyFilterNote').innerText()).includes('غير صالحة') || await page.locator('#tb tbody tr').count() !== 0) throw new Error('invalid quantity bound was not rejected visibly');
+    await page.locator('#rqMin').fill('5'); await page.locator('#rqMax').fill('2'); await page.waitForTimeout(350);
+    if (!(await page.locator('#qtyFilterNote').innerText()).includes('أكبر من الحد الأقصى') || await page.locator('#tb tbody tr').count() !== 0) throw new Error('reversed quantity bounds were not rejected visibly');
+    await page.locator('#clearSearch').click();
+    if (await page.locator('#tb tbody tr').count() !== 3 || !(await page.locator('#recordSummary').innerText()).includes('27,021,597,764,222,979.475')) throw new Error('exact result count/total summary failed');
+    await page.evaluate(() => { rec.push({id:'review-zero',plate:'00005.001.01',date:'2026-12-09',dest:'الوادي',qty:'0',price:''},{id:'review-bad-date',plate:'00006.001.01',date:'2026-02-30',dest:'ورقلة',qty:'5',price:''}); draw(); });
+    const reviewRows = await page.locator('#tb tbody tr').allTextContents();
+    const reviewSummary = await page.locator('#recordSummary').innerText();
+    const badQtyTitle = await page.locator('#tb tbody tr').filter({hasText:'00005.001.01'}).locator('td:nth-child(5) span').getAttribute('title');
+    const badDateTitle = await page.locator('#tb tbody tr').filter({hasText:'00006.001.01'}).locator('td:nth-child(2) span').getAttribute('title');
+    if (reviewRows.length !== 5 || !reviewSummary.includes('للمراجعة 2') || !reviewSummary.includes('27,021,597,764,222,979.475') || !badQtyTitle?.includes('غير موجبة') || !badDateTitle?.includes('غير صالح')) throw new Error(`invalid rows must remain visible without affecting exact totals: ${JSON.stringify({reviewRows,reviewSummary,badQtyTitle,badDateTitle})}`);
     await page.evaluate(async () => {
       rec = [{id:'base',plate:'00001.001.01',date:'2026-12-07',dest:'الوادي',qty:'1.0050000000000001',price:''}];
       draw();

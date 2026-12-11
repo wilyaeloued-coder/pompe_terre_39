@@ -79,6 +79,9 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     assert.equal(engine.sameOperation(a,c,catalog.group),false);
     const ctx=parserContext();ctx.input=[a,b,c];const result=vm.runInContext('dedupe(input)',ctx);
     assert.equal(result.duplicates,1);assert.equal(result.conflicts,1);assert.equal(result.o.length,2);
+    const report=engine.audit([a,b],{normalizeDest:catalog.group});
+    assert.equal(report.sameDayDuplicates[0].differentPrice,false);
+    assert.equal(report.sameDayDuplicates[0].conflict,false);
   });
   await test('5ج-د: السجلات بلا تاريخ أو بتاريخ غير صالح تبقى مستقلة ولا تدخل الإحصاء', () => {
     const ctx=parserContext();ctx.input=[valid('00001.001.01','1',''),valid('0000100101','1',''),valid('00002.001.01','2','2026-02-30')];

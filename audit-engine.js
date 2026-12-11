@@ -181,7 +181,7 @@
     const sameDayDuplicates = [...duplicatesByDay].filter(([, rows]) => rows.length > 1).map(([key, rows]) => {
       const destinations = new Set(rows.map(r => destinationIdentity(r.dest, normalizeDest)));
       const weights = new Set(rows.map(r => canonicalDecimal(r.qty)));
-      const prices = new Set(rows.map(r => String(r.price == null ? '' : r.price).normalize('NFKC').trim()));
+      const prices = new Set(rows.map(r => canonicalPrice(r.price)));
       const differentDestination = destinations.size > 1, differentWeight = weights.size > 1, differentPrice = prices.size > 1;
       return {key, plate: String(rows[0].plate == null ? '' : rows[0].plate), normalizedPlate: normalizePlate(rows[0].plate), date: String(rows[0].date || ''), count: rows.length,
         differentDestination, differentWeight, differentPrice, conflict: differentDestination || differentWeight || differentPrice, records: rows};
