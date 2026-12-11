@@ -1,6 +1,6 @@
 /* Service worker scoped to the GitHub Pages project path. Never cache API/auth requests. */
 const CACHE_PREFIX = 'pompe39-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v20`;
+const CACHE_NAME = `${CACHE_PREFIX}v19`;
 const CORE = ['./', './index.html', './wilayas.js', './audit-engine.js', './algeria-map-69-wilayas.svg', './manifest.webmanifest', './logo.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', event => {

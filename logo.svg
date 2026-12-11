@@ -1,26 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-  <title id="title">Pompe Terre 39 — متابعة الشحنات</title>
-  <desc id="desc">شاحنة محمّلة فوق ميزان إلكتروني بألوان أخضر داكن وذهبي.</desc>
-  <defs>
-    <linearGradient id="field" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b3022"/><stop offset=".58" stop-color="#14563a"/><stop offset="1" stop-color="#1c7049"/></linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3a0"/><stop offset="1" stop-color="#d4a333"/></linearGradient>
-    <linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#eaf2ec"/></linearGradient>
-  </defs>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#field)"/>
-  <circle cx="256" cy="256" r="196" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="3"/>
-  <path d="M87 368h338" fill="none" stroke="url(#gold)" stroke-width="13" stroke-linecap="round"/>
-  <path d="M119 351h274l-13 44H132z" fill="#fff" fill-opacity=".12" stroke="#fff" stroke-opacity=".38" stroke-width="3"/>
-  <path d="M208 365h95" stroke="url(#gold)" stroke-width="8" stroke-linecap="round"/>
-  <rect x="226" y="376" width="59" height="12" rx="6" fill="#0b3022" stroke="#f0d17a" stroke-width="2"/>
-  <path d="M115 208q0-16 16-16h183q15 0 15 16v110H115z" fill="url(#white)"/>
-  <path d="M137 216h168v9H137z" fill="#d4a333" opacity=".78"/>
-  <path d="M153 258c-5-15 3-25 15-26 10-1 19 8 19 19 0 10-8 17-19 17-7 0-12-3-15-10zm55 3c-4-16 5-27 17-26 11 1 18 10 17 21-1 10-8 17-19 16-8-1-13-4-15-11zm55-1c-3-14 5-24 16-24 10 0 17 8 17 18s-7 17-17 17c-8 0-14-4-16-11z" fill="#d6a63b"/>
-  <path d="M329 239h52l42 44v36h-94z" fill="url(#gold)"/>
-  <path d="M345 253h31l27 29h-58z" fill="#174832"/>
-  <path d="M390 287h26v12h-26z" fill="#fff" fill-opacity=".78"/>
-  <path d="M115 314h308v18H115z" fill="#f2f6f1"/>
-  <path d="M163 326h50v8h-50zm151 0h51v8h-51z" fill="#d4a333"/>
-  <circle cx="185" cy="329" r="29" fill="#102f23" stroke="#f1d786" stroke-width="7"/><circle cx="185" cy="329" r="9" fill="#f1d786"/>
-  <circle cx="366" cy="329" r="29" fill="#102f23" stroke="#f1d786" stroke-width="7"/><circle cx="366" cy="329" r="9" fill="#f1d786"/>
-  <path d="M64 114h384" stroke="#fff" stroke-opacity=".08" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+<title>متابعة الشحنات</title>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#103e2b"/><stop offset="1" stop-color="#24794e"/></linearGradient><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f3d274"/><stop offset="1" stop-color="#d5a12b"/></linearGradient></defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<circle cx="256" cy="250" r="184" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="4"/>
+<!-- electronic weighing platform -->
+<path d="M107 365h300" stroke="url(#gold)" stroke-width="20" stroke-linecap="round"/>
+<path d="M152 338h210l-22-78H173z" fill="#fff"/>
+<path d="M194 292h126" stroke="#145c3b" stroke-width="12" stroke-linecap="round"/>
+<path d="M215 317h84" stroke="#d5a12b" stroke-width="8" stroke-linecap="round"/>
+<!-- truck body and cab -->
+<path d="M117 243V169q0-13 13-13h142q12 0 12 13v74H117z" fill="#fff"/>
+<path d="M284 204h61l47 49v40h-98z" fill="url(#gold)"/>
+<path d="M302 220v33h59l-30-33z" fill="#145c3b"/>
+<path d="M117 243h267v32H117z" fill="#f4f7f4"/>
+<circle cx="180" cy="282" r="30" fill="#103e2b" stroke="#fff" stroke-width="10"/><circle cx="180" cy="282" r="10" fill="url(#gold)"/>
+<circle cx="337" cy="282" r="30" fill="#103e2b" stroke="#fff" stroke-width="10"/><circle cx="337" cy="282" r="10" fill="url(#gold)"/>
+<!-- tracking arrow -->
+<path d="M106 121h116a23 23 0 0 1 23 23v20" fill="none" stroke="url(#gold)" stroke-width="17" stroke-linecap="round"/>
+<path d="m224 178 21 23 22-23" fill="none" stroke="url(#gold)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
