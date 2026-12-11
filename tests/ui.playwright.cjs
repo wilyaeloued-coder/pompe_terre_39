@@ -26,6 +26,24 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
     page.on('pageerror', err => errors.push(err.message));
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.WilayaCatalog && typeof window.WilayaCatalog.resolve === 'function');
+
+    if (await page.locator('#dashboardDetails').evaluate(e => e.open)) throw new Error('detailed dashboard should be collapsed by default');
+    const syncHeight = await page.locator('#cs').evaluate(e => e.getBoundingClientRect().height);
+    if (syncHeight < 48) throw new Error(`prominent sync button is too short: ${syncHeight}px`);
+    await page.locator('#drawerToggle').click();
+    await page.waitForFunction(() => !document.querySelector('#drawerRoot').hidden && document.querySelector('#drawerRoot').classList.contains('open'));
+    if (await page.locator('#drawerToggle').getAttribute('aria-expanded') !== 'true') throw new Error('drawer expanded state was not announced');
+    const kpiColumns = await page.locator('#st').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+    if (kpiColumns !== 2) throw new Error(`phone KPI grid should use two columns, got ${kpiColumns}`);
+    await page.locator('#drawerBackdrop').click({ position: { x: 386, y: 300 } });
+    await page.waitForFunction(() => document.querySelector('#drawerRoot').hidden);
+    await page.locator('#drawerToggle').click();
+    await page.locator('#openAnalytics').click();
+    await page.waitForFunction(() => document.querySelector('#drawerRoot').hidden && document.querySelector('#dashboardDetails').open);
+    await page.locator('#dashboardDetails > summary').click();
+    if (await page.locator('#dashboardDetails').evaluate(e => e.open)) throw new Error('detailed dashboard did not collapse');
+    await page.locator('#dashboardDetails > summary').click();
+
     const checks = await page.evaluate(() => {
       const aliases = ['الجزائر', 'ولاية الجزائر', '16 - الجزائر', 'Alger', 'Oran', 'وادي سوف', 'تامنغست', 'مسيلة', 'توقرت', 'إن صالح', 'إن قزام', 'ايليزي'];
       const expected = ['الجزائر العاصمة', 'الجزائر العاصمة', 'الجزائر العاصمة', 'الجزائر العاصمة', 'وهران', 'الوادي', 'تمنراست', 'المسيلة', 'تقرت', 'عين صالح', 'عين قزام', 'إليزي'];
@@ -144,20 +162,40 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
     await page.waitForFunction(() => rec.some(r => r.plate === '00003.004.02'));
     const restoredQuantity = await page.evaluate(() => rec.find(r => r.plate === '00003.004.02').qty);
     if (restoredQuantity !== '999999999999999999999.00000000000000001') throw new Error(`JSON restore lost exact quantity: ${restoredQuantity}`);
-    let legacyValue = {rec:[],del:{'deleted-record':1765300000000}}, patchCount = 0, patchValue = null, migrationMarker = null, syncWrites = [];
-    let resolveCloudPatch,resolveMigrationMarker; const cloudPatch = new Promise(resolve => { resolveCloudPatch = resolve; }); const markerWrite = new Promise(resolve => { resolveMigrationMarker = resolve; }); let denyNextRead = false;
+    let cloudMeta=null, cloudV2=null;
+    const legacyCloud={rec:[{id:'legacy-record',plate:'00005.001.01',date:'2026-12-09',dest:'الوادي',qty:'2.5',price:''}],del:{'deleted-record':1765300000000}};
+    let patchCount=0, markerAfterPatch=false, denyNextRead=false;
+    const requests=[];
+    let resolveMigration;
+    const migrationDone=new Promise(resolve=>{resolveMigration=resolve});
     await page.route('https://sync-test.invalid/**', async route => {
-      const request = route.request(), method = request.method(), origin = request.headers().origin || '*';
-      const cors = {'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'OPTIONS,GET,PATCH','Access-Control-Allow-Headers':'content-type'};
-      if (method === 'OPTIONS') return route.fulfill({status:204,headers:cors});
-      if (method === 'GET' && denyNextRead) { denyNextRead=false; return route.fulfill({status:403,headers:{...cors,'Content-Type':'application/json'},body:JSON.stringify({error:'Permission denied'})}); }
-      if (method === 'GET') {
-        const path=new URL(request.url()).pathname;
-        const value=path.endsWith('/shp2/meta.json')?null:path.endsWith('/shp2.json')?null:legacyValue;
+      const request=route.request(), method=request.method(), url=new URL(request.url()), origin=request.headers().origin||'*';
+      const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'OPTIONS,GET,PATCH,PUT','Access-Control-Allow-Headers':'content-type','Access-Control-Expose-Headers':'ETag'};
+      if (method==='OPTIONS') return route.fulfill({status:204,headers:cors});
+      if (method==='GET' && denyNextRead && url.pathname.endsWith('/shp2/meta.json')) {
+        denyNextRead=false;
+        return route.fulfill({status:403,headers:{...cors,'Content-Type':'application/json'},body:JSON.stringify({error:'Permission denied'})});
+      }
+      if (method==='GET') {
+        const value=url.pathname.endsWith('/shp2/meta.json')?cloudMeta:url.pathname.endsWith('/shp2.json')?cloudV2:url.pathname.endsWith('/shp.json')?legacyCloud:null;
+        requests.push({method,path:url.pathname});
         return route.fulfill({status:200,headers:{...cors,'Content-Type':'application/json'},body:JSON.stringify(value)});
       }
-      if (method === 'PATCH') { patchCount++;patchValue=request.postDataJSON();syncWrites.push('PATCH');resolveCloudPatch();return route.fulfill({status:200,headers:cors,body:'null'}); }
-      if (method === 'PUT' && new URL(request.url()).pathname.endsWith('/shp2/meta.json')) { migrationMarker=request.postDataJSON();syncWrites.push('READY');resolveMigrationMarker();return route.fulfill({status:200,headers:cors,body:'null'}); }
+      if (method==='PATCH' && url.pathname.endsWith('/shp2.json')) {
+        patchCount++; requests.push({method,path:url.pathname,body:request.postDataJSON()});
+        cloudV2=cloudV2||{};
+        for (const [path,value] of Object.entries(request.postDataJSON())) {
+          const [group,key]=path.split('/'); cloudV2[group]=cloudV2[group]||{};
+          if (value===null) delete cloudV2[group][key]; else cloudV2[group][key]=value;
+        }
+        return route.fulfill({status:200,headers:cors,body:'null'});
+      }
+      if (method==='PUT' && url.pathname.endsWith('/shp2/meta.json')) {
+        requests.push({method,path:url.pathname,body:request.postDataJSON()});
+        cloudMeta=request.postDataJSON(); markerAfterPatch=patchCount>0;
+        if (cloudMeta.ready) resolveMigration();
+        return route.fulfill({status:200,headers:cors,body:'null'});
+      }
       return route.fulfill({status:405,headers:cors,body:'{}'});
     });
     await page.evaluate(() => {
@@ -166,14 +204,21 @@ function statSafe(file) { try { return statSync(file).isFile(); } catch { return
       localStorage.setItem('shp4',JSON.stringify({v:7,ts:Date.now(),rec:local,del:{}}));localStorage.setItem('shpsyncdirty','1');
     });
     await page.reload({waitUntil:'networkidle'});
-    await Promise.race([cloudPatch,new Promise((_,reject)=>setTimeout(()=>reject(new Error('mocked Firebase PATCH timed out')),10000))]);
-    await Promise.race([markerWrite,new Promise((_,reject)=>setTimeout(()=>reject(new Error('mocked migration marker timed out')),10000))]);
-    if (patchCount!==1 || patchValue?.['records/sync-local']?.qty!=='7.125' || migrationMarker?.schema!==2 || migrationMarker?.ready!==true || syncWrites.join(',')!=='PATCH,READY') throw new Error(`mocked Firebase sync mismatch: ${JSON.stringify({patchCount,patchValue,migrationMarker,syncWrites})}`);
+    await page.waitForFunction(() => document.querySelector('#syncTitle').textContent==='تهيئة المزامنة الجديدة');
+    let migrationConfirm='';page.once('dialog',dialog=>{migrationConfirm=dialog.message();dialog.accept()});
+    await page.locator('#cs').click();
+    await Promise.race([migrationDone,new Promise((_,reject)=>setTimeout(()=>reject(new Error('mocked Firebase migration timed out')),10000))]);
+    const savedRecord=Object.values(cloudV2.records||{}).find(r=>r.id==='sync-local');
+    const migratedRecord=Object.values(cloudV2.records||{}).find(r=>r.id==='legacy-record');
+    if (!markerAfterPatch || patchCount!==1 || !savedRecord || savedRecord.qty!=='7.125' || !migratedRecord || migratedRecord.qty!=='2.5' || !Object.values(cloudV2.deleted||{}).includes(1765300000000) || !migrationConfirm.includes('حدّث التطبيق')) throw new Error(`mocked Firebase batch migration mismatch: ${JSON.stringify({patchCount,markerAfterPatch,cloudMeta,cloudV2,migrationConfirm,requests})}`);
+    const markerIndex=requests.findIndex(x=>x.method==='PUT'&&x.path.endsWith('/shp2/meta.json'));
+    const patchIndex=requests.findIndex(x=>x.method==='PATCH'&&x.path.endsWith('/shp2.json'));
+    if (patchIndex<0 || markerIndex<patchIndex) throw new Error('migration marker must be written after all data batches');
     denyNextRead=true;let syncErrorAlert='';page.once('dialog',dialog=>{syncErrorAlert=dialog.message();dialog.accept()});await page.locator('#cs').click();
     await page.waitForFunction(()=>document.querySelector('#syncTitle').textContent==='تعذّرت المزامنة');
     if (!syncErrorAlert.includes('Permission denied') || !(await page.locator('#syncMeta').innerText()).includes('Permission denied')) throw new Error(`Firebase error detail not exposed: ${syncErrorAlert}`);
     if (errors.length) throw new Error(`console/page errors: ${errors.join(' | ')}`);
-    console.log('PASS UI: plate/import regressions plus mocked Firebase batch PATCH, object tombstones, and permission diagnostics');
+    console.log('PASS UI: precise audits/imports, mobile drawer, guarded Firebase batch migration, tombstones, and permission diagnostics');
   } finally {
     await browser.close();
     server.close();

@@ -2,6 +2,7 @@ const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 const assert = require('assert/strict');
+const {TextEncoder} = require('util');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const start = html.indexOf('const firebasePath=');
 const end = html.indexOf('async function syncNow(', start);
@@ -16,7 +17,7 @@ const ctx = vm.createContext({
     requests.push({url, options, body: JSON.parse(options.body)});
     return new Response('null', {status: 200, headers: {'Content-Type':'application/json'}});
   },
-  JSON, Object, String, Array, Math, Error, Response, encodeURIComponent
+  JSON, Object, String, Array, Math, Error, Response, TextEncoder, encodeURIComponent
 });
 vm.runInContext(source, ctx);
 (async () => {
@@ -32,7 +33,7 @@ vm.runInContext(source, ctx);
     assert(req.url.includes('/users/test-user/shp2.json?auth='));
     assert(!req.url.includes('/shp.json'), 'legacy whole-document endpoint must never be written');
     const bodyText = JSON.stringify(req.body);
-    assert(Buffer.byteLength(bodyText, 'utf8') < 600 * 1024, 'each batch should remain comfortably below Firebase request limits');
+    assert(Buffer.byteLength(bodyText, 'utf8') <= 160 * 1024, 'each UTF-8 batch must stay within the 160 KiB safety budget');
     for (const key of Object.keys(req.body)) {
       if (key.startsWith('records/')) seenRecords++;
       if (key.startsWith('deleted/')) seenDeleted++;
@@ -40,5 +41,9 @@ vm.runInContext(source, ctx);
   }
   assert.equal(seenRecords, 1200);
   assert.equal(seenDeleted, 75);
+  assert.equal(vm.runInContext("firebaseKeySafe('a/b')!==firebaseKeySafe('a_b')", ctx), true, 'encoded Firebase keys must not collapse distinct IDs');
+  const beforeOversize = requests.length;
+  await assert.rejects(ctx.writeFirebaseBatches({oversized:{payload:'x'.repeat(170*1024)}}, {}), /سجل واحد يتجاوز/);
+  assert.equal(requests.length, beforeOversize, 'oversized single records must fail before sending');
   console.log('PASS Firebase sync batches: 1,200 records + 75 tombstones split into safe PATCH requests');
 })().catch(e => { console.error(e); process.exitCode = 1; });
