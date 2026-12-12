@@ -144,6 +144,29 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     assert.equal(out[0].qty,'78.4');
     assert.equal(engine.sumDecimal(out.map(x=>x.qty)).exact,'78.4');
   });
+  await test('6-أ-1: اعتماد الورقة الوحيدة التي يطابق مجموعها المعلن عدد سجلاتها', () => {
+    const ctx=parserContext(),header=['ترقيم الشاحنة','الوجهة','الكمية الموزونة'];
+    const sheets=[
+      {n:'2026-12-11',g:[header,['00001.001.01','الوادي','10'],['00002.001.01','الوادي','20'],['00003.001.01','الوادي','30']]},
+      {n:'2026-12-11 (2)',g:[header,['00001.001.01','الوادي','10'],['00002.001.01','ورقلة','22'],['00004.001.01','الوادي','40'],['المجموع 3',null,'72']]}
+    ];
+    const out=ctx.extract(sheets);
+    assert.equal(out.length,3);
+    assert.equal(engine.sumDecimal(out.map(r=>r.qty)).exact,'72');
+    assert.deepEqual(JSON.parse(JSON.stringify(out.map(r=>r.plate))),['00001.001.01','00002.001.01','00004.001.01']);
+    assert.deepEqual(JSON.parse(JSON.stringify(out.sheetSelection)),[{date:'2026-12-11',selected:'2026-12-11 (2)',count:3,ignored:['2026-12-11']}]);
+    assert.equal(out.errors.length,0);
+  });
+  await test('6-أ-2: عدم إسقاط أوراق ملتبسة إذا طابق مجموع معلن في أكثر من ورقة', () => {
+    const ctx=parserContext(),header=['ترقيم الشاحنة','الوجهة','الكمية الموزونة'];
+    const sheets=[
+      {n:'2026-12-11',g:[header,['00001.001.01','الوادي','10'],['المجموع 1']]},
+      {n:'2026-12-11 (2)',g:[header,['00002.001.01','ورقلة','20'],['المجموع 1']]}
+    ];
+    const out=ctx.extract(sheets);
+    assert.equal(out.length,2);
+    assert.equal(out.sheetSelection.length,0);
+  });
   await test('6: صفوف وجهة مدمجة/موروثة تُجمع دون تكرار', () => {
     const ctx=parserContext();
     const sheets=[{n:'07-12-2026',merges:[{r1:0,c1:1,r2:2,c2:1}],g:[['ترقيم الشاحنة','الوجهة','الكمية الموزونة'],['00001.001.01','الوادي','1.10'],['00002.001.01',null,'2.20']]}];
