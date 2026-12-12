@@ -16,7 +16,7 @@ const ctx = vm.createContext({
     requests.push({url, options, body: JSON.parse(options.body)});
     return new Response('null', {status: 200, headers: {'Content-Type':'application/json'}});
   },
-  JSON, Object, String, Array, Math, Error, Response, encodeURIComponent
+  JSON, Object, String, Array, Math, Error, Response, TextEncoder, encodeURIComponent
 });
 vm.runInContext(source, ctx);
 (async () => {
@@ -32,7 +32,7 @@ vm.runInContext(source, ctx);
     assert(req.url.includes('/users/test-user/shp2.json?auth='));
     assert(!req.url.includes('/shp.json'), 'legacy whole-document endpoint must never be written');
     const bodyText = JSON.stringify(req.body);
-    assert(Buffer.byteLength(bodyText, 'utf8') < 600 * 1024, 'each batch should remain comfortably below Firebase request limits');
+    assert(new TextEncoder().encode(bodyText).byteLength <= 160 * 1024, 'each batch must remain below the configured UTF-8 byte limit');
     for (const key of Object.keys(req.body)) {
       if (key.startsWith('records/')) seenRecords++;
       if (key.startsWith('deleted/')) seenDeleted++;
@@ -45,6 +45,8 @@ vm.runInContext(source, ctx);
   await assert.rejects(()=>ctx.writeFirebaseBatches({'a.b':{id:'a.b'},'a#b':{id:'a#b'}},{}),/تصادم/);
   await assert.rejects(()=>ctx.writeFirebaseBatches({'a.b':{id:'a.b'}},{}),/محارف غير آمنة/);
   assert.equal(requests.length,beforeCollision,'colliding or unsafe IDs must be rejected before any Firebase request is sent');
+  await assert.rejects(()=>ctx.writeFirebaseBatches({'huge-id':{id:'huge-id',note:'بيانات'.repeat(40000)}},{}),/يتجاوز الحد الآمن/);
+  assert.equal(requests.length,beforeCollision,'an oversized single record must be rejected before writing');
   console.log('PASS Firebase sync batches: 1,200 records + 75 tombstones split into safe PATCH requests');
   console.log('PASS Firebase key collisions: a.b and a#b rejected before writing');
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -73,6 +73,8 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
       prevIds = new Set(rec.map(r => r.id));
       draw(); tab('r');
     });
+    const officialDashboard = await page.locator('#st').innerText();
+    if (!officialDashboard.includes('2') || !officialDashboard.includes('5')) throw new Error(`same-day conflict leaked into official dashboard totals: ${officialDashboard}`);
     const sourceSnapshot = await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date])));
     await page.locator('#dupPlateFilter').selectOption('duplicates');
     const duplicates = await page.locator('#tb tbody tr').allTextContents();

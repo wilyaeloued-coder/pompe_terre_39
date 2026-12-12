@@ -2,7 +2,7 @@
   "name": "pompe-terre-39",
   "private": true,
   "scripts": {
-    "test": "node tests/audit.test.cjs && node tests/sync-batches.test.cjs && node tests/properties.test.cjs",
+    "test": "node tests/audit.test.cjs && node tests/sync-batches.test.cjs && node tests/properties.test.cjs && node tests/data-integrity-engine.test.cjs",
     "test:properties": "node tests/properties.test.cjs",
     "test:ui": "node tests/ui.playwright.cjs"
   },
