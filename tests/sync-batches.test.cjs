@@ -40,5 +40,11 @@ vm.runInContext(source, ctx);
   }
   assert.equal(seenRecords, 1200);
   assert.equal(seenDeleted, 75);
+  const beforeCollision=requests.length;
+  assert.throws(()=>vm.runInContext('firebaseSafeEntries([["a.b",{id:"a.b"}],["a#b",{id:"a#b"}]],"السجلات")',ctx),/تصادم/);
+  await assert.rejects(()=>ctx.writeFirebaseBatches({'a.b':{id:'a.b'},'a#b':{id:'a#b'}},{}),/تصادم/);
+  await assert.rejects(()=>ctx.writeFirebaseBatches({'a.b':{id:'a.b'}},{}),/محارف غير آمنة/);
+  assert.equal(requests.length,beforeCollision,'colliding or unsafe IDs must be rejected before any Firebase request is sent');
   console.log('PASS Firebase sync batches: 1,200 records + 75 tombstones split into safe PATCH requests');
+  console.log('PASS Firebase key collisions: a.b and a#b rejected before writing');
 })().catch(e => { console.error(e); process.exitCode = 1; });

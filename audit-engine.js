@@ -69,13 +69,18 @@
     const raw = String(value == null ? '' : value).normalize('NFKC').trim();
     return raw === '' ? '' : (canonicalDecimal(raw) ?? raw);
   }
+  function safeDecimalNumber(exact) {
+    const value = Number(exact);
+    if (!Number.isFinite(value)) return null;
+    return canonicalDecimal(String(value)) === canonicalDecimal(exact) ? value : null;
+  }
   function sumDecimal(values) {
     const parts = values.map(decimalParts);
     if (parts.some(x => !x)) return {exact: null, value: null};
     const scale = Math.max(0, ...parts.map(x => x.scale));
     const total = parts.reduce((a, x) => a + x.digits * (10n ** BigInt(scale - x.scale)), 0n);
     const exact = decimalString({digits: total, scale});
-    return {exact, value: Number(exact)};
+    return {exact, value: safeDecimalNumber(exact)};
   }
   function compareDecimal(a, b) {
     const x = decimalParts(a), y = decimalParts(b);
@@ -94,7 +99,7 @@
     let quotient = top / bottom;
     if ((top % bottom) * 2n >= bottom) quotient++;
     const exact = decimalString({digits: sign * quotient, scale: p});
-    return {exact, value: Number(exact)};
+    return {exact, value: safeDecimalNumber(exact)};
   }
   const divideDecimal = (numerator, denominator, places = 2) => ratioDecimal(numerator, denominator, places, 1);
   const percentOf = (numerator, denominator, places = 2) => ratioDecimal(numerator, denominator, places, 100);
@@ -113,7 +118,7 @@
     if (!parts || !Number.isSafeInteger(n) || n < 0 || n > 1000) return {exact: null, value: null};
     parts.scale += n;
     const exact = decimalString(parts);
-    return {exact, value: Number(exact)};
+    return {exact, value: safeDecimalNumber(exact)};
   }
 
   function duplicateKey(plate, date) {

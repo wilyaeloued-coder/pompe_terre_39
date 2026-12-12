@@ -1,23 +1,35 @@
 const { chromium } = require('playwright');
-const { createServer } = require('http');
-const { readFileSync, statSync } = require('fs');
-const { join, normalize } = require('path');
+const { createServer, get } = require('http');
+const { readFileSync, statSync, realpathSync, writeFileSync, unlinkSync } = require('fs');
+const { join, resolve, relative, sep, isAbsolute, basename } = require('path');
 
-const root = join(__dirname, '..');
+const root = realpathSync(join(__dirname, '..'));
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const outsideRoot = value => value === '..' || value.startsWith('..' + sep) || isAbsolute(value);
 const server = createServer((req, res) => {
-  const pathname = decodeURIComponent((req.url || '/').split('?')[0]);
+  let pathname;
+  try { pathname = decodeURIComponent((req.url || '/').split('?')[0]); }
+  catch { return res.writeHead(400).end(); }
   if (pathname === '/favicon.ico') return res.writeHead(204).end();
-  const file = normalize(join(root, pathname === '/' ? 'index.html' : pathname.slice(1)));
-  if (!file.startsWith(root) || !statSafe(file)) return res.writeHead(404).end();
-  res.writeHead(200, { 'Content-Type': mime[file.slice(file.lastIndexOf('.'))] || 'application/octet-stream' });
-  res.end(readFileSync(file));
+  const file = resolve(root, pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, ''));
+  if (outsideRoot(relative(root, file)) || !statSafe(file)) return res.writeHead(404).end();
+  const realFile = realpathSafe(file);
+  if (!realFile || outsideRoot(relative(root, realFile))) return res.writeHead(404).end();
+  res.writeHead(200, { 'Content-Type': mime[realFile.slice(realFile.lastIndexOf('.'))] || 'application/octet-stream' });
+  res.end(readFileSync(realFile));
 });
 function statSafe(file) { try { return statSync(file).isFile(); } catch { return false; } }
+function realpathSafe(file) { try { return realpathSync(file); } catch { return null; } }
 
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
+  const outsideFile = `${root}_outside_${process.pid}.txt`;
+  writeFileSync(outsideFile, 'path traversal sentinel');
+  try {
+    const status = await new Promise((resolve, reject) => get({ hostname: '127.0.0.1', port, path: `/..%2f${basename(outsideFile)}` }, response => { response.resume(); response.on('end', () => resolve(response.statusCode)); }).on('error', reject));
+    if (status !== 404) throw new Error(`test server path traversal was not blocked: HTTP ${status}`);
+  } finally { try { unlinkSync(outsideFile); } catch {} }
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM || '/usr/bin/chromium', args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });

@@ -2,6 +2,7 @@ const fs = require('fs');
 const vm = require('vm');
 const assert = require('assert/strict');
 const path = require('path');
+const { deflateRawSync } = require('zlib');
 const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const catalog = require('../wilayas.js');
@@ -12,6 +13,7 @@ function parserContext() {
     .split('\n').filter(x => !x.includes('(()=>') && !x.startsWith('const themeBtn') && !x.startsWith('const netBadge') && !x.startsWith('addEventListener')).join('\n');
   const parser = html.slice(html.indexOf('async function inflate'), html.indexOf('/* ---------- كتابة xlsx بنفس شكل ملف الحصيلة ---------- */'));
   const persistence = html.slice(html.indexOf('const norm0='), html.indexOf('async function boot()'));
+  const firebaseIdStart=html.indexOf('const validFirebaseId='),firebaseIdHelper=html.slice(firebaseIdStart,html.indexOf('\n',firebaseIdStart));
   const duplicates = html.slice(html.indexOf('const plateDuplicateKey='), html.indexOf('const mapK='));
   const importLogic = html.slice(html.indexOf('const mapK='), html.indexOf('const toast='));
   const writer = html.slice(html.indexOf('/* ---------- كتابة xlsx بنفس شكل ملف الحصيلة ---------- */'), html.indexOf('/*UI*/'));
@@ -19,7 +21,7 @@ function parserContext() {
   const ctx = {console, TextEncoder, TextDecoder, Date, Map, Set, Number, String, Array, Math, RegExp, JSON, WilayaCatalog:catalog, PompeAudit:engine, rec:[],
     Blob, Response, DecompressionStream, Uint8Array, DataView, BigInt};
   vm.createContext(ctx);
-  vm.runInContext(helpers + persistence + parser + duplicates + importLogic + writer + csv, ctx);
+  vm.runInContext(helpers + firebaseIdHelper + '\n' + persistence + parser + duplicates + importLogic + writer + csv, ctx);
   return ctx;
 }
 const valid = (plate, qty, date='2026-12-07', dest='الوادي') => ({id:plate+date, plate, qty, date, dest, price:''});
@@ -110,6 +112,24 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     const result=vm.runInContext('restoreSnapshotState(current,currentDeletes,snapshot,snapshotDeletes)',ctx);
     assert.deepEqual(JSON.parse(JSON.stringify(result.rec.map(r=>r.id))),['kept','restored']);
     assert.equal(result.del.older,'100');assert.equal(result.del.fromBackup,'200');assert.ok(result.del.removed>0);assert.equal('restored' in result.del,false);
+  });
+  await test('5ج-ز-أ: رفض snapshot المعطوبة دون استبدال السجل أو علامات الحذف الحالية', () => {
+    const ctx=parserContext();
+    ctx.current=[{...valid('00001.001.01','1'),id:'current'}];ctx.currentDeletes={existing:'100'};
+    const good={...valid('00002.001.01','2'),id:'backup'};
+    for(const bad of [
+      {...valid('00003.001.01','3','2026-02-30'),id:'bad-date'},
+      {...valid('00004.001.01','4'),id:'bad-dest',dest:''},
+      {...valid('00005.001.01','5'),id:''},
+      {...valid('00005.001.01','5'),id:'unsafe.id'},
+      {...good,id:'backup',plate:'00006.001.01'}
+    ]){
+      ctx.snapshot=[good,bad];
+      const beforeRecords=JSON.stringify(ctx.current),beforeDeletes=JSON.stringify(ctx.currentDeletes);
+      const result=vm.runInContext('restoreSnapshotState(current,currentDeletes,snapshot,{fromBackup:"200"})',ctx);
+      assert.equal(result.ok,false);assert.equal(result.invalid,1);
+      assert.equal(JSON.stringify(result.rec),beforeRecords);assert.equal(JSON.stringify(result.del),beforeDeletes);
+    }
   });
   await test('5د-أ: علامات الحذف السحابية تقرأ معرّفات المفاتيح لا طوابعها الزمنية', () => {
     const start=html.indexOf('const remoteDeletedIds='),end=html.indexOf('const firebaseErrorText=',start);
@@ -275,6 +295,22 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     assert.equal(engine.audit(imported).total,'9007199254740993.125000000000000001');
     for(const name of ['ملخص الوجهات','ملخص الأيام','ملخص الأسابيع','ملخص الأشهر']){const sh=sheets.find(x=>x.n===name);assert(sh.g.some(r=>r&&r.includes('9007199254740993.125000000000000001')),name+' preserves exact numeric total');}
   });
+  await test('10ج: إيقاف فك ضغط XLSX عند تجاوز الحجم المعلن أو حدود الأرشيف', async () => {
+    const ctx=parserContext();
+    ctx.compressedBomb=Uint8Array.from(deflateRawSync(Buffer.alloc(1024*1024,65)));
+    ctx.bombExpected=1;ctx.budget={used:0};
+    await assert.rejects(()=>vm.runInContext('inflate(compressedBomb,bombExpected,budget)',ctx),/تجاوز محتوى XLSX/);
+    ctx.testFiles={'xl/workbook.xml':'<workbook/>'};
+    const generated=vm.runInContext('zip(testFiles)',ctx);const archive=Buffer.from(await generated.arrayBuffer());
+    const central=archive.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));assert(central>=0);
+    archive.writeUInt32LE(32*1024*1024+1,central+24);
+    ctx.tampered=archive.buffer.slice(archive.byteOffset,archive.byteOffset+archive.byteLength);
+    assert.throws(()=>vm.runInContext('unzip(tampered)',ctx),/يتجاوز أحد أجزاء XLSX/);
+    const eocd=archive.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]));assert(eocd>=0);
+    archive.writeUInt16LE(2049,eocd+10);
+    ctx.manyEntries=archive.buffer.slice(archive.byteOffset,archive.byteOffset+archive.byteLength);
+    assert.throws(()=>vm.runInContext('unzip(manyEntries)',ctx),/عدداً أكبر من الحد/);
+  });
   await test('11: تُقرأ كل الأيام حسب علاقات أوراق XLSX لا حسب اسم sheetN', async () => {
     const ctx=parserContext();
     const sheet=(plate,dest,qty)=>`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>ترقيم الشاحنة</t></is></c><c r="B1" t="inlineStr"><is><t>الوجهة</t></is></c><c r="C1" t="inlineStr"><is><t>الكمية الموزونة</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>${plate}</t></is></c><c r="B2" t="inlineStr"><is><t>${dest}</t></is></c><c r="C2"><v>${qty}</v></c></row></sheetData></worksheet>`;
@@ -297,5 +333,13 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
   await test('دقة عشرية: 1.005 + 2.675 تُجمع عشرياً بلا binary float', () => {
     assert.equal(engine.sumDecimal(['1.005','2.675']).exact,'3.680');
     assert.equal(engine.sumDecimal(['0.1','0.2']).exact,'0.3');
+  });
+  await test('دقة آمنة: القيمة الرقمية الثانوية لا تعرض رقماً مقرباً على أنه دقيق', () => {
+    const exact='900719925474099312345.125';
+    const total=engine.sumDecimal([exact]);
+    assert.equal(total.exact,exact);
+    assert.equal(total.value,null);
+    assert.equal(engine.sumDecimal(['100.25']).value,100.25);
+    assert.equal(engine.audit([valid('00001.001.01',exact)]).totalValue,null);
   });
 })().catch(e=>{console.error(e);process.exit(1)});
