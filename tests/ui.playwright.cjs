@@ -76,6 +76,11 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     const officialDashboard = await page.locator('#st').innerText();
     if (!officialDashboard.includes('2') || !officialDashboard.includes('5')) throw new Error(`same-day conflict leaked into official dashboard totals: ${officialDashboard}`);
     const sourceSnapshot = await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date])));
+    await page.locator('#plateSearch').fill('00002-001-01');
+    await page.waitForTimeout(350);
+    const plateSearchRows = await page.locator('#tb tbody tr').allTextContents();
+    if (plateSearchRows.length !== 1 || !plateSearchRows[0].includes('00002.001.01')) throw new Error(`truck plate search failed: ${JSON.stringify(plateSearchRows)}`);
+    await page.locator('#clearSearch').click();
     await page.locator('#dupPlateFilter').selectOption('duplicates');
     const duplicates = await page.locator('#tb tbody tr').allTextContents();
     if (duplicates.length !== 2 || !duplicates.join(' ').includes('00001.001.01') || !duplicates.join(' ').includes('0000100101')) throw new Error(`same-day duplicate filter mismatch: ${JSON.stringify(duplicates)}`);
