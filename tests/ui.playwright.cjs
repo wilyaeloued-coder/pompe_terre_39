@@ -148,6 +148,9 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     const reviewEditCount = await page.locator('#reviewCenter .review-edit').count();
     const reviewConfirmCount = await page.locator('#reviewCenter .review-confirm').count();
     if (!reviewCenterText.includes('حالات تحتاج مراجعة') || reviewEditCount < 2 || reviewConfirmCount < 1) throw new Error(`review center missing: ${reviewCenterText}`);
+    await page.setViewportSize({width:390,height:844});
+    const mobileReviewLayout = await page.locator('#reviewCenter .review-record').first().evaluate(el => ({columns: getComputedStyle(el).gridTemplateColumns.split(' ').length, buttonHeight: parseFloat(getComputedStyle(el.querySelector('.review-actions button')).minHeight)}));
+    if (mobileReviewLayout.columns !== 1 || mobileReviewLayout.buttonHeight < 46) throw new Error(`mobile review layout is not touch-friendly: ${JSON.stringify(mobileReviewLayout)}`);
     await page.evaluate(() => tab('v'));
     page.once('dialog', dialog => dialog.accept());
     await page.locator('.review-confirm').scrollIntoViewIfNeeded();
