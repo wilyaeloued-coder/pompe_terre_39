@@ -234,6 +234,8 @@ const asDeletedMap=value=>Array.isArray(value)?Object.fromEntries(value.map(Stri
 const firebaseKeySafe=k=>String(k||'').replace(/[.#$\[\]\/]/g,'_');
 const validFirebaseId=id=>!!String(id||'')&&!/[.#$\[\]\/\u0000-\u001f\u007f]/.test(String(id));
 function firebaseSafeEntries(entries,label){const out=new Map();for(const[rawId,value]of entries){const id=String(rawId),key=firebaseKeySafe(id),prior=out.get(key);if(prior&&prior.id!==id)throw new Error(`تصادم بين معرّفات ${label||'Firebase'} بعد تحويل مفاتيح التخزين؛ أُوقفت المزامنة لحماية السجلات`);if(prior&&JSON.stringify(prior.value)!==JSON.stringify(value))throw new Error(`تعارض في معرّف ${label||'Firebase'} مكرر؛ أُوقفت المزامنة لحماية البيانات`);out.set(key,{id,value})}for(const[key,item]of out)if(!validFirebaseId(item.id))throw new Error(`معرّف ${label||'Firebase'} يحتوي محارف غير آمنة لمسار التخزين؛ أُوقفت المزامنة لحماية البيانات`);return out}
+const remoteConflictHash=value=>{let h=2166136261;for(const ch of JSON.stringify(value)){h=Math.imul(h^ch.codePointAt(0),16777619)>>>0}return h.toString(36)};
+function remoteRecordEntries(records){const out=[],byId=new Map();for(const value of records||[]){if(!value||typeof value!=='object')continue;const originalId=String(value.id||'');if(!originalId)continue;const text=JSON.stringify(value),variants=byId.get(originalId)||[];if(variants.some(x=>x.text===text))continue;let id=originalId;if(variants.length){const base=`${originalId}--remote-conflict-${remoteConflictHash(value)}`;id=base;let n=2;while(out.some(([candidate])=>candidate===id))id=`${base}-${n++}`}const record=id===originalId?value:{...value,id};variants.push({text,id});byId.set(originalId,variants);out.push([id,record])}return firebaseSafeEntries(out,'السجلات البعيدة')}
 async function writeFirebaseBatches(recordMap,deletedMap){
  const entries=[],pathOwners=new Map(),rawIds=new Set();
  const add=(kind,id,value)=>{const raw=String(id),path=kind+'/'+firebaseKeySafe(raw),owner=pathOwners.get(path);if(owner!==undefined&&owner!==raw)throw new Error(`تصادم بين معرّفات ${kind} في Firebase؛ أُوقفت المزامنة لحماية السجلات`);pathOwners.set(path,raw);rawIds.add(raw);entries.push([path,value])};
@@ -267,7 +269,7 @@ async function syncNow(manual){
    const merged=merge({rec,del},remote,!!syncDirty);
    const desiredSafe=firebaseSafeEntries(merged.rec.filter(r=>r&&r.id).map(r=>[r.id,r]),'السجلات');
    const remoteRecords=(remote.rec||[]).filter(r=>r&&r.id);
-   const remoteSafe=firebaseSafeEntries(remoteRecords.map(r=>[r.id,r]),'السجلات البعيدة');
+   const remoteSafe=remoteRecordEntries(remoteRecords);
    const desiredRecords=Object.fromEntries([...desiredSafe].map(([key,x])=>[key,x.value]));
    const remoteRecordMap=Object.fromEntries([...remoteSafe].map(([key,x])=>[key,x.value]));
    const remoteDeletes=asDeletedMap(remote.del),desiredDeletes=asDeletedMap(merged.del);

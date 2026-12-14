@@ -47,6 +47,16 @@ vm.runInContext(source, ctx);
   assert.equal(requests.length,beforeCollision,'colliding or unsafe IDs must be rejected before any Firebase request is sent');
   await assert.rejects(()=>ctx.writeFirebaseBatches({'huge-id':{id:'huge-id',note:'بيانات'.repeat(40000)}},{}),/يتجاوز الحد الآمن/);
   assert.equal(requests.length,beforeCollision,'an oversized single record must be rejected before writing');
+  const remoteConflict=ctx.remoteRecordEntries([
+    {id:'same-remote-id',plate:'00001.111.01',date:'2026-12-01',dest:'ولاية الوادي',qty:'10'},
+    {id:'same-remote-id',plate:'00001.111.01',date:'2026-12-01',dest:'ولاية الوادي',qty:'12'},
+    {id:'same-remote-id',plate:'00001.111.01',date:'2026-12-01',dest:'ولاية الوادي',qty:'12'}
+  ]);
+  assert.equal(remoteConflict.size,2,'identical remote duplicates should collapse without losing the distinct record');
+  const remoteIds=[...remoteConflict.values()].map(x=>x.id);
+  assert(remoteIds.some(id=>id==='same-remote-id'),'the original remote identifier must be retained');
+  assert(remoteIds.some(id=>id.startsWith('same-remote-id--remote-conflict-')),'the conflicting remote record must receive a stable shadow identifier');
   console.log('PASS Firebase sync batches: 1,200 records + 75 tombstones split into safe PATCH requests');
   console.log('PASS Firebase key collisions: a.b and a#b rejected before writing');
+  console.log('PASS Firebase remote duplicate IDs: conflicting payloads preserved under stable shadow ID');
 })().catch(e => { console.error(e); process.exitCode = 1; });
