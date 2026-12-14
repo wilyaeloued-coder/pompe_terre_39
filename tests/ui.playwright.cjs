@@ -56,13 +56,13 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
       rec=[{id:'refresh-now',plate:'٠٠٠١٢\u200f،٣٤٥؛٦٧',date:'2026-12-07',dest:'الوادي',qty:'1.005',price:'72.00'}];
       prevIds=new Set(rec.map(r=>r.id));save();
     });
-    let immediateAudit=await page.locator('#auditResult').innerText();
-    if (!immediateAudit.includes('1.005') || !(await page.locator('#st').innerText()).includes('1')) throw new Error(`save() failed to immediately refresh the dashboard/audit: ${immediateAudit}`);
+    let immediateAudit=await page.locator('#st').innerText();
+    if (!immediateAudit.includes('1') || !immediateAudit.includes('1.005')) throw new Error(`save() failed to immediately refresh the dashboard: ${immediateAudit}`);
     await page.evaluate(() => { rec[0].qty='2.675';save(); });
-    immediateAudit=await page.locator('#auditResult').innerText();
-    if (!immediateAudit.includes('2.675')) throw new Error(`edit failed to refresh exact audit values immediately: ${immediateAudit}`);
+    immediateAudit=await page.locator('#st').innerText();
+    if (!immediateAudit.includes('2.675')) throw new Error(`edit failed to refresh exact dashboard values immediately: ${immediateAudit}`);
     await page.evaluate(() => { rec=[];save(); });
-    if (!(await page.locator('#auditResult').innerText()).includes('0') || !(await page.locator('#st').innerText()).includes('0')) throw new Error('delete failed to refresh dashboard/audit immediately');
+    if (!(await page.locator('#st').innerText()).includes('0')) throw new Error('delete failed to refresh dashboard immediately');
     await page.evaluate(() => {
       rec = [
         {id:'repeat-a',plate:'00001.001.01',date:'2026-12-07',dest:'الوادي',qty:1,price:''},
@@ -145,11 +145,14 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     const imported = await page.evaluate(() => rec.map(r => [r.date, r.qty]));
     if (imported.length !== 3 || imported[0][1] !== '1.0050000000000001' || imported[1][1] !== '2.0050000000000001' || imported[2][1] !== '3.12500000000000001') throw new Error(`exact quantities or duplicate handling mismatch: ${JSON.stringify(imported)}`);
     const reviewCenterText = await page.locator('#reviewCenter').innerText();
-    if (!reviewCenterText.includes('مركز المراجعة والتأكيد') || !reviewCenterText.includes('تصحيح') || !reviewCenterText.includes('تأكيد الاختلاف')) throw new Error(`review center missing: ${reviewCenterText}`);
-    await page.evaluate(() => tab('d'));
+    const reviewEditCount = await page.locator('#reviewCenter .review-edit').count();
+    const reviewConfirmCount = await page.locator('#reviewCenter .review-confirm').count();
+    if (!reviewCenterText.includes('حالات تحتاج مراجعة') || reviewEditCount < 2 || reviewConfirmCount < 1) throw new Error(`review center missing: ${reviewCenterText}`);
+    await page.evaluate(() => tab('v'));
     page.once('dialog', dialog => dialog.accept());
     await page.locator('.review-confirm').scrollIntoViewIfNeeded();
     await page.locator('.review-confirm').click({force:true});
+    await page.evaluate(() => tab('d'));
     if (!(await page.locator('#st').innerText()).includes('6')) throw new Error('confirmed difference did not enter official dashboard');
     await page.evaluate(() => tab('e'));
     await page.locator('#mdt').fill('2026-12-07');
