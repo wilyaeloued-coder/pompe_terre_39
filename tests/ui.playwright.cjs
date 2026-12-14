@@ -164,6 +164,15 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     await page.locator('#ma').click({timeout:5000});
     if (!manualDialogMessage.includes('عمليات مختلفة بهذا الترقيم')) throw new Error(`unexpected manual conflict dialog: ${manualDialogMessage}`);
     if (await page.evaluate(() => rec.length) !== 4) throw new Error('confirmed manual distinct operation was not saved');
+    const beforeReviewDelete = await page.evaluate(() => rec.map(r => ({...r})));
+    await page.evaluate(() => { rec.push({id:'review-delete-a',plate:'00009.009.09',date:'2026-12-11',dest:'الوادي',qty:'1',price:''},{id:'review-delete-b',plate:'00009.009.09',date:'2026-12-11',dest:'ورقلة',qty:'2',price:''}); save(); });
+    await page.evaluate(() => tab('v'));
+    const reviewDeleteGroup = page.locator('.review-item').filter({hasText:'00009.009.09'});
+    if (await reviewDeleteGroup.locator('.review-delete').count() !== 2) throw new Error('review delete controls missing for conflicting records');
+    page.once('dialog', dialog => dialog.accept());
+    await reviewDeleteGroup.locator('.review-delete').first().click({force:true});
+    if (await page.evaluate(() => rec.some(r => r.id === 'review-delete-a')) || await page.evaluate(() => rec.length) !== beforeReviewDelete.length + 1) throw new Error('review delete did not remove only the selected wrong record');
+    await page.evaluate(rows => { rec = rows; save(); }, beforeReviewDelete);
     await page.locator('#jf').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([{plate:'00003.004.02',date:'2026-12-09',dest:'ورقلة',qty:'999999999999999999999.00000000000000001'}]))});
     await page.waitForFunction(() => rec.some(r => r.plate === '00003.004.02'));
     const restoredQuantity = await page.evaluate(() => rec.find(r => r.plate === '00003.004.02').qty);
