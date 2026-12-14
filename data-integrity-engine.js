@@ -5,7 +5,7 @@
   const audit = root.PompeAudit || (typeof require === 'function' ? require('./audit-engine.js') : null);
   if (!audit) throw new Error('PompeAudit is required by data-integrity-engine');
 
-  const STATUS = Object.freeze({VALID: 'VALID', INVALID: 'INVALID', DUPLICATE: 'DUPLICATE', CONFLICT: 'CONFLICT', INCOMPLETE: 'INCOMPLETE'});
+  const STATUS = Object.freeze({VALID: 'VALID', REVIEWED: 'REVIEWED', INVALID: 'INVALID', DUPLICATE: 'DUPLICATE', CONFLICT: 'CONFLICT', INCOMPLETE: 'INCOMPLETE'});
   const asText = value => String(value == null ? '' : value);
   const positive = value => { const p = audit.decimalParts(value); return !!p && p.digits > 0n; };
   const defaultDestination = value => asText(value).trim();
@@ -59,8 +59,9 @@
           statuses[index] = {...statuses[index], status: STATUS.DUPLICATE, reasons: ['DUPLICATE_SAME_OPERATION'], key};
         });
       } else {
+        const reviewed = indexes.every(index => list[index] && list[index].reviewDecision === 'CONFIRMED_DIFFERENCE' && list[index].reviewGroupKey === key);
         indexes.forEach(index => {
-          statuses[index] = {...statuses[index], status: STATUS.CONFLICT, reasons: ['SAME_DAY_TRUCK_CONFLICT'], key};
+          statuses[index] = {...statuses[index], status: reviewed ? STATUS.REVIEWED : STATUS.CONFLICT, reasons: [reviewed ? 'REVIEWED_DIFFERENCE' : 'SAME_DAY_TRUCK_CONFLICT'], key};
         });
       }
     }
@@ -70,7 +71,7 @@
     const counts = {total: list.length, valid: 0, invalid: 0, duplicate: 0, conflict: 0, incomplete: 0};
     statuses.forEach((entry, index) => {
       counts[entry.status.toLowerCase()] = (counts[entry.status.toLowerCase()] || 0) + 1;
-      if (entry.status === STATUS.VALID) officialRecords.push(list[index]);
+      if (entry.status === STATUS.VALID || entry.status === STATUS.REVIEWED) officialRecords.push(list[index]);
       else issues.push({index, record: list[index], status: entry.status, reasons: entry.reasons.slice(), key: entry.key});
     });
     const statusByRecord = new Map(list.map((record, index) => [record, {...statuses[index], index}]));

@@ -29,6 +29,18 @@ assert.ok(destinationConflict.statuses.every(x => x.status === engine.STATUS.CON
 assert.equal(destinationConflict.officialRecords.length, 0);
 console.log('PASS integrity: destination conflict excludes both records');
 
+const unresolvedReview = inspect([row('review-a', '0123422439', '2026-12-01', 'الوادي', '10'), row('review-b', '01234-224-39', '2026-12-01', 'ورقلة', '12')]);
+assert.equal(unresolvedReview.officialRecords.length, 0);
+const reviewKey = unresolvedReview.statuses[0].key;
+const confirmedReview = inspect([
+  {...row('review-a', '0123422439', '2026-12-01', 'الوادي', '10'), reviewDecision: 'CONFIRMED_DIFFERENCE', reviewGroupKey: reviewKey},
+  {...row('review-b', '01234-224-39', '2026-12-01', 'ورقلة', '12'), reviewDecision: 'CONFIRMED_DIFFERENCE', reviewGroupKey: reviewKey}
+]);
+assert.equal(confirmedReview.counts.reviewed, 2);
+assert.equal(confirmedReview.officialRecords.length, 2);
+assert.equal(confirmedReview.issues.length, 0);
+console.log('PASS integrity: confirmed differences enter official calculations only after review');
+
 const malformed = inspect([
   row('a', '', '2026-11-21'),
   row('b', '0123422439', '', 'الوادي', '10'),

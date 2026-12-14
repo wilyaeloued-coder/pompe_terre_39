@@ -144,6 +144,13 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     if (!importReport.includes('عمليات مختلفة محفوظة للمراجعة') || !importReport.includes('اختلاف الوجهة')) throw new Error(`post-import conflict report missing: ${importReport}`);
     const imported = await page.evaluate(() => rec.map(r => [r.date, r.qty]));
     if (imported.length !== 3 || imported[0][1] !== '1.0050000000000001' || imported[1][1] !== '2.0050000000000001' || imported[2][1] !== '3.12500000000000001') throw new Error(`exact quantities or duplicate handling mismatch: ${JSON.stringify(imported)}`);
+    const reviewCenterText = await page.locator('#reviewCenter').innerText();
+    if (!reviewCenterText.includes('مركز المراجعة والتأكيد') || !reviewCenterText.includes('تصحيح') || !reviewCenterText.includes('تأكيد الاختلاف')) throw new Error(`review center missing: ${reviewCenterText}`);
+    await page.evaluate(() => tab('d'));
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('.review-confirm').scrollIntoViewIfNeeded();
+    await page.locator('.review-confirm').click({force:true});
+    if (!(await page.locator('#st').innerText()).includes('6')) throw new Error('confirmed difference did not enter official dashboard');
     await page.evaluate(() => tab('e'));
     await page.locator('#mdt').fill('2026-12-07');
     await page.locator('#mpl').fill('00001.001.01');
