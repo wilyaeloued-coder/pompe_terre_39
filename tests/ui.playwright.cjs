@@ -91,6 +91,31 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     if (await page.evaluate(() => JSON.stringify(rec.map(r => [r.id, r.plate, r.date]))) !== sourceSnapshot) throw new Error('duplicate filter changed stored truck records');
     await page.evaluate(() => {
       rec = [
+        {id:'print-a',plate:'00003.001.01',date:'2026-12-07',dest:'الوادي',qty:1,price:''},
+        {id:'print-b',plate:'00004.001.01',date:'2026-12-07',dest:'وهران',qty:2,price:''},
+        {id:'print-next',plate:'00005.001.01',date:'2026-12-08',dest:'وهران',qty:2,price:''}
+      ];
+      prevIds = new Set(rec.map(r => r.id));
+      draw(); tab('r');
+      document.querySelector('#period').value='day';
+      document.querySelector('#day').value='2026-12-07';
+      document.querySelector('#state').value='الوادي';
+      window.__printCapture=null;
+      Object.defineProperty(window,'print',{configurable:true,value:()=>{window.__printCapture={title:document.title,html:document.querySelector('#pv').innerHTML,sections:[...document.querySelectorAll('#pv .pg')].map(s=>({type:s.classList.contains('shipment-detail')?'detail':s.classList.contains('wilaya-summary')?'summary':'other',date:s.dataset.reportDate,html:s.innerHTML}))};}});
+    });
+    await page.locator('details.tools').first().locator('summary').click();
+    await page.locator('#pt').click();
+    const printReport=await page.evaluate(()=>window.__printCapture);
+    if(!printReport) throw new Error(`print handler exited before printing: ${JSON.stringify(await page.evaluate(()=>({period:document.querySelector('#period').value,day:document.querySelector('#day').value,state:document.querySelector('#state').value,toast:document.querySelector('#toast')?.textContent,pv:document.querySelector('#pv').innerHTML.slice(0,200),rows:rec.map(r=>({date:r.date,reportable:reportable(r),validDate:validImportDate(r.date),qty:positiveDecimal(r.qty),inRange:inRange(r,'2026-12-07','2026-12-07')}))})))}`);
+    if(printReport.title!==''||!printReport.html.includes('00003.001.01')||!printReport.html.includes('00004.001.01')||printReport.html.includes('Pompe Terre 39')||printReport.html.includes('نظام متابعة الشاحنات المدقق')||printReport.html.includes('print-logo')) throw new Error(`daily print branding/content mismatch: ${JSON.stringify(printReport)}`);
+    if(printReport.sections.length!==2||printReport.sections[0].type!=='detail'||printReport.sections[1].type!=='summary'||printReport.sections.some(s=>s.date!=='2026-12-07')) throw new Error(`daily print page structure mismatch: ${JSON.stringify(printReport.sections.map(s=>[s.type,s.date]))}`);
+    if(!printReport.sections[0].html.includes('وهران')||!printReport.sections[1].html.includes('وهران')||!printReport.sections[1].html.includes('الوادي')) throw new Error('daily print failed to include all wilayas while a single-wilaya filter was selected');
+    if(!await page.evaluate(()=>document.querySelector('style').textContent.includes('@page{size:A4;margin:0}'))) throw new Error('print margins may show browser-generated title/date/time headers');
+    if(await page.title()!=='Pompe Terre 39 | نظام متابعة الشحنات المدقق') throw new Error('application page title was not restored after printing');
+    await page.evaluate(() => {
+      document.querySelector('#period').value='all';
+      document.querySelector('#state').value='';
+      rec = [
         {id:'exact-low',plate:'00003.001.01',date:'2026-12-07',dest:'الوادي',qty:'9007199254740993.125',price:''},
         {id:'exact-mid',plate:'00004.001.01',date:'2026-12-08',dest:'وهران',qty:'9007199254740993.15',price:''},
         {id:'exact-high',plate:'00005.001.01',date:'2026-12-09',dest:'ورقلة',qty:'9007199254740993.2',price:''}
