@@ -314,7 +314,7 @@ $('#cs').onclick=async()=>{
  if(syncing)return;
  if(!navigator.onLine){toast('لا يوجد اتصال بالإنترنت');return}
  if(!cfg.rt){
-  const key='AIzaSyBnUmtxLOeEzy5luaQqwlA9rjciUDLPqR0',url='https://pompe39-79a21-default-rtdb.firebaseio.com';if(!key||!/^https:\/\//.test(url))return key&&toast('رابط غير صالح');
+  const key=window.POMPE_FIREBASE_API_KEY||'',url='https://pompe39-79a21-default-rtdb.firebaseio.com';if(!key)return toast('إعداد المزامنة غير متاح — يجب تهيئة مفتاح Firebase الآمن');if(!/^https:\/\//.test(url))return toast('رابط غير صالح');
   const em=(prompt('1/2: البريد الإلكتروني')||'').trim(),pw=prompt('2/2: كلمة المرور (8 أحرف فأكثر)')||'';if(!em||pw.length<8)return toast('بريد أو كلمة مرور غير صالحة');
   const nw=confirm('هل هذا أول جهاز (إنشاء حساب جديد)؟\nموافق = إنشاء حساب جديد\nإلغاء = تسجيل دخول لحساب موجود');
   try{cfg={key,url};const j=await authCall(nw?'signUp':'signInWithPassword',{email:em,password:pw,returnSecureToken:true});cfg.rt=j.refreshToken;cfg.idt=j.idToken;cfg.exp=Date.now()+j.expiresIn*1000;cfg.uid=j.localId;cfg.email=em;saveCfg();syncDirty=!!rec.length;if(syncDirty)persistSyncState();$('#logoutSync').hidden=false;await syncNow(1)}
