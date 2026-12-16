@@ -52,6 +52,17 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       if (overflow) throw new Error(`horizontal overflow at ${width}px`);
     }
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('#menuBtn').click();
+    if ((await page.locator('#sideDrawer').getAttribute('aria-hidden')) !== 'false' || !(await page.locator('#sideDrawer').isVisible())) throw new Error('mobile side drawer did not open');
+    await page.locator('#sideDrawer [data-side-t=\"r\"]').click();
+    if (!(await page.locator('#s-r').isVisible())) throw new Error('side drawer navigation failed');
+    await page.evaluate(() => tab('d'));
+    if (await page.locator('#s-d .dashboard-secondary').first().isVisible()) throw new Error('mobile dashboard details should be collapsed initially');
+    await page.locator('#dashboardDetails').click();
+    if (!(await page.locator('#s-d .dashboard-secondary').first().isVisible())) throw new Error('mobile dashboard details did not open');
+    await page.locator('#dashboardDetails').click();
+    await page.setViewportSize({width:1365,height:844});
     await page.evaluate(() => {
       rec=[{id:'refresh-now',plate:'٠٠٠١٢\u200f،٣٤٥؛٦٧',date:'2026-12-07',dest:'الوادي',qty:'1.005',price:'72.00'}];
       prevIds=new Set(rec.map(r=>r.id));save();
