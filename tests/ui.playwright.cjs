@@ -55,6 +55,8 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     await page.setViewportSize({width:390,height:844});
     await page.locator('#menuBtn').click();
     if ((await page.locator('#sideDrawer').getAttribute('aria-hidden')) !== 'false' || !(await page.locator('#sideDrawer').isVisible())) throw new Error('mobile side drawer did not open');
+    const drawerBox=await page.locator('#sideDrawer').boundingBox();
+    if (!drawerBox || drawerBox.width < 380) throw new Error(`mobile side drawer does not cover the viewport: ${JSON.stringify(drawerBox)}`);
     await page.locator('#sideDrawer [data-side-t=\"r\"]').click();
     if (!(await page.locator('#s-r').isVisible())) throw new Error('side drawer navigation failed');
     await page.evaluate(() => tab('d'));
