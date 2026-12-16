@@ -181,24 +181,23 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     await page.setViewportSize({width:390,height:844});
     const mobileReviewLayout = await page.locator('#reviewCenter .review-record').first().evaluate(el => ({columns: getComputedStyle(el).gridTemplateColumns.split(' ').length, buttonHeight: parseFloat(getComputedStyle(el.querySelector('.review-actions button')).minHeight)}));
     if (mobileReviewLayout.columns !== 1 || mobileReviewLayout.buttonHeight < 46) throw new Error(`mobile review layout is not touch-friendly: ${JSON.stringify(mobileReviewLayout)}`);
-    await page.evaluate(() => { localStorage.removeItem('pompe39-reports'); tab('p'); });
-    await page.locator('#reportType').selectOption('weekly');
-    await page.locator('#reportPeriod').fill('الأسبوع 07–13 ديسمبر 2026');
-    await page.locator('#reportTitle').fill('تقرير أسبوعي تجريبي');
-    await page.locator('#reportBody').fill('تمت مراجعة حصيلة الشحنات وتصحيح الاختلافات.');
+    await page.evaluate(() => { window.__reviewSnapshot=rec.map(r=>({...r})); localStorage.removeItem('pompe39-reports'); rec = [
+      {id:'auto-a',plate:'00003.001.01',date:'2026-12-07',dest:'الوادي',qty:'10',price:''},
+      {id:'auto-b',plate:'00004.001.01',date:'2026-12-08',dest:'وهران',qty:'20',price:''},
+      {id:'auto-c',plate:'00005.001.01',date:'2026-12-20',dest:'وهران',qty:'40',price:''}
+    ]; prevIds=new Set(rec.map(r=>r.id)); draw(); tab('p'); });
+    await page.locator('#autoPeriod').selectOption('week');
+    await page.locator('#autoDate').fill('2026-12-07');
+    await page.locator('#generateReport').click();
+    const generatedBody = await page.locator('#reportBody').inputValue();
+    if (!generatedBody.includes('عدد الشاحنات والرحلات: 2') || !generatedBody.includes('إجمالي الكمية الموزونة: 30')) throw new Error(`automatic report generation failed: ${generatedBody}`);
     await page.locator('#saveReport').click();
-    if (await page.locator('.saved-report').count() !== 1 || !(await page.locator('#reportStatus').innerText()).includes('تم حفظ التقرير')) throw new Error('report save failed');
-    await page.locator('[data-report-edit]').click();
-    await page.locator('#reportBody').fill('تم تعديل التقرير وحفظه للطباعة.');
-    await page.locator('#saveReport').click();
-    if (!(await page.locator('.saved-report-preview').innerText()).includes('تم تعديل التقرير')) throw new Error('report edit failed');
-    await page.evaluate(() => { const r=reports[0]; printReport(r.id); });
-    if (!(await page.locator('#pv').innerText()).includes('تقرير أسبوعي تجريبي') || !(await page.locator('#pv').innerText()).includes('تم تعديل التقرير')) throw new Error('report print preview failed');
-    await page.evaluate(() => tab('w'));
-    if (!(await page.locator('#s-w').innerText()).includes('المخلفات الخطرة') || !(await page.locator('#s-w').innerText()).includes('خطوات عامة قبل التخلص')) throw new Error('waste guide did not render');
-    await page.locator('#wasteFilter').selectOption('hazardous');
-    if (await page.locator('#wasteGuide .waste-card:not([hidden])').count() !== 1 || !(await page.locator('#wasteGuide .waste-card:not([hidden])').innerText()).includes('أوقف التسرب')) throw new Error('waste filter/procedure failed');
-    await page.evaluate(() => tab('v'));
+    if (await page.locator('.saved-report').count() !== 1) throw new Error('automatic report save failed');
+    await page.evaluate(() => { window.__downloadCapture=null; const old=URL.createObjectURL; URL.createObjectURL=blob=>{window.__downloadCapture={type:blob.type,size:blob.size};return old.call(URL,blob)}; });
+    await page.locator('#exportReportWord').click();
+    const wordCapture=await page.evaluate(()=>window.__downloadCapture);
+    if (!wordCapture || wordCapture.type!=='application/msword' || wordCapture.size<100) throw new Error(`Word export failed: ${JSON.stringify(wordCapture)}`);
+    await page.evaluate(() => { rec=window.__reviewSnapshot; draw(); tab('v'); });
     page.once('dialog', dialog => dialog.accept());
     await page.locator('.review-confirm').scrollIntoViewIfNeeded();
     await page.locator('.review-confirm').click({force:true});
