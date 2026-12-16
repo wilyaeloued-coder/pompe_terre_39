@@ -1,0 +1,22 @@
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+(async () => {
+  const browser = await chromium.launch({ headless: true, executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
+  const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('shp4', JSON.stringify({ v: 7, ts: Date.now(), rec: [{ id: 'xss', plate: '01374.291.43', date: '2026-12-08', dest: '<img src=x onerror=alert(1)>', qty: 3, price: '=HYPERLINK("http://evil")' }] })));
+  await page.goto('http://127.0.0.1:8765/index.html', { waitUntil: 'networkidle' });
+  const imgCount = await page.locator('img[onerror]').count();
+  const injectedScript = await page.locator('script').count();
+  const downloadPromise = page.waitForEvent('download');
+  await page.click('details:has-text("تصدير وطباعة") summary');
+  await page.click('#cv');
+  const download = await downloadPromise;
+  const path = await download.path();
+  const fs = require('fs');
+  const csv = fs.readFileSync(path, 'utf8');
+  const result = { imgCount, injectedScript, csvHasNeutralizedFormula: csv.includes("'=HYPERLINK"), errors };
+  console.log(JSON.stringify(result, null, 2));
+  if (imgCount || errors.length || !result.csvHasNeutralizedFormula) process.exitCode = 1;
+  await browser.close();
+})();

@@ -140,6 +140,13 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     assert.equal(vm.runInContext("firebaseErrorText(403,{error:'Permission denied'})",ctx),'Permission denied');
     assert.equal(vm.runInContext("firebaseErrorText(503,{})",ctx),'HTTP 503');
   });
+  await test('5د-ب: صيغ Firebase القديمة لا تُقرأ كسجل فارغ', () => {
+    const start=html.indexOf('const remoteDeletedIds='),end=html.indexOf('const firebaseErrorText=',start);
+    const ctx=vm.createContext({Array,Object,Set,String});vm.runInContext(html.slice(start,end),ctx);
+    const legacy=[{id:'cloud-1',plate:'00001.001.01',date:'2026-12-10',dest:'الوادي',qty:'12.5'}];ctx.value=legacy;assert.equal(vm.runInContext('remotePayload(value).rec.length',ctx),1);
+    ctx.value={'cloud-1':legacy[0]};assert.equal(vm.runInContext('remotePayload(value).rec.length',ctx),1);
+    ctx.value={rec:legacy};assert.equal(vm.runInContext('remotePayload(value).rec.length',ctx),1);
+  });
   await test('5ح: معرّف السجل نفسه يكشف إعادة النسخة أو تغيير المحتوى', () => {
     const ctx=parserContext(),existing={...valid('00001.001.01',10),id:'stable-id'};
     ctx.rec=[existing];ctx.incoming=[{...existing}];
@@ -263,6 +270,14 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
     const g=[['ترقيم الشاحنة','الوجهة','الكمية الموزونة'],...variants.map((dest,i)=>[`000${String(i+1).padStart(2,'0')}.001.01`,dest,'1'])];
     const out=ctx.extract([{n:'07-12-2026',g}]); const a=engine.audit(out,{normalizeDest:catalog.group});
     assert.equal(out.length,10); assert.equal(a.destinations.length,1); assert.equal(a.total,'10'); assert.equal(a.destinationTotal,'10');
+  });
+  await test('6ز: الكميات العشرية لا تتضخم عند الاستيراد', () => {
+    const ctx=parserContext();
+    assert.equal(vm.runInContext('parseQty("146.7")',ctx),146.7);
+    assert.equal(vm.runInContext('parseQty("23.5")',ctx),23.5);
+    assert.equal(vm.runInContext('parseQty("43")',ctx),43);
+    assert.equal(vm.runInContext('parseQty("١٤٦٫٧")',ctx),146.7);
+    assert.equal(vm.runInContext('sum([{qty:"146.7"},{qty:"23.5"},{qty:"43"}])',ctx),'213.2');
   });
 
   await test('7: الكمية الفارغة وغير الصالحة مستبعدة ومفسرة', () => {
