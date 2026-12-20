@@ -68,7 +68,6 @@ tbody tr:nth-child(even){background:var(--zb)}tbody tr:hover{background:var(--pl
 <div class="card" id="rep" hidden></div></section>
 </main></div><div id="pv"></div><div id="toast" role="status" aria-live="polite"></div><dialog id="deleteConfirm" dir="rtl"><form method="dialog"><h2>تأكيد مسح السجل</h2><p>سيؤدي هذا الإجراء إلى حذف جميع السجلات المحلية. تأكد من تنزيل نسخة احتياطية أولاً.</p><label>اكتب كلمة <b>حذف</b> للمتابعة<input id="deleteWord" autocomplete="off" aria-label="اكتب حذف للتأكيد"></label><div class="fl" style="margin-top:14px"><button value="cancel">إلغاء</button><button id="confirmDelete" class="d" value="confirm" type="button" disabled>حذف جميع السجلات</button></div></form></dialog><dialog id="importPreview" dir="rtl"><h2>معاينة الاستيراد</h2><div id="importSummary"></div><div id="importErrors" class="sc" hidden></div><div class="fl" style="margin-top:14px"><button id="cancelImport" type="button">إلغاء</button><button id="confirmImport" class="p" type="button">تأكيد الاستيراد</button></div></dialog><button id="undoImport" hidden>↶ تراجع عن آخر استيراد</button><dialog id="iosHelp" dir="rtl"><h2>إضافة التطبيق إلى الشاشة الرئيسية</h2><ol><li>افتح هذا الموقع في Safari على iPhone أو iPad.</li><li>اضغط زر المشاركة في Safari (المربع مع السهم للأعلى).</li><li>اختر «إضافة إلى الشاشة الرئيسية»، ثم اضغط «إضافة».</li></ol><p class="m">في بعض إصدارات iOS قد يلزم فتح الرابط مباشرة في Safari. يتطلب التثبيت اتصالاً آمناً بالإنترنت أول مرة.</p><button id="closeIos" class="p">حسناً</button></dialog>
 <script src="./wilayas.js"></script><script src="./audit-engine.js"></script><script src="./data-integrity-engine.js"></script><script>
-window.POMPE_FIREBASE_API_KEY='AIzaSyBnUmtxLOeEzy5luaQqwLA9rjciUDLPqR0';
 window.POMPE_SUPABASE_URL='https://zkwqrmnnqvrclgmazgzc.supabase.co';
 window.POMPE_SUPABASE_ANON_KEY='sb_publishable_ppsSuIIpqcY07uYk_wxinA_JPbVlRJ-';
 		const AR='٠١٢٣٤٥٦٧٨٩',$=s=>document.querySelector(s);
@@ -301,54 +300,12 @@ async function syncSupabaseNow(manual){
 }
 async function syncNow(manual){
  if(!cfg.rt||syncing)return;
- if(cfg.provider==='supabase')return syncSupabaseNow(manual);
- if(!navigator.onLine){if(manual)toast('لا يوجد اتصال بالإنترنت');paintSyncButton();badge();return}
- syncing=1;syncErr=0;syncErrMsg='';const revisionAtStart=syncRevision;paintSyncButton();badge();let completed=false;
- try{
-  for(let attempt=0;attempt<5;attempt++){
-   let meta,v2,legacy;
-   try{meta=await firebaseGet('shp2/meta');v2=await firebaseGet('shp2');}
-   catch(e){if(e.authExpired){continue}throw e}
-   const v2Ready=!!(meta&&meta.schema===2&&meta.ready===true);
-   let remote;
-   if(v2Ready){remote={rec:asRecordArray(v2&&v2.records),del:asDeletedMap(v2&&v2.deleted)};}
-   else{
-    legacy=await firebaseGet('shp');
-    const old={rec:asRecordArray(legacy&&legacy.rec),del:asDeletedMap(legacy&&legacy.del)};
-    const partial={rec:asRecordArray(v2&&v2.records),del:asDeletedMap(v2&&v2.deleted)};
-    const withOld=merge(partial,old,false);
-    remote=withOld;
-   }
-   const merged=merge({rec,del},remote,!!syncDirty);
-   const desiredSafe=firebaseSafeEntries(merged.rec.filter(r=>r&&r.id).map(r=>[r.id,r]),'السجلات');
-   const remoteRecords=(remote.rec||[]).filter(r=>r&&r.id);
-   const remoteSafe=remoteRecordEntries(remoteRecords);
-   const desiredRecords=Object.fromEntries([...desiredSafe].map(([key,x])=>[key,x.value]));
-   const remoteRecordMap=Object.fromEntries([...remoteSafe].map(([key,x])=>[key,x.value]));
-   const remoteDeletes=asDeletedMap(remote.del),desiredDeletes=asDeletedMap(merged.del);
-   const desiredDeleteSafe=firebaseSafeEntries(Object.entries(desiredDeletes),'علامات الحذف');
-   const remoteDeleteSafe=firebaseSafeEntries(Object.entries(remoteDeletes),'علامات الحذف البعيدة');
-   const remoteDeleteMap=Object.fromEntries([...remoteDeleteSafe].map(([key,x])=>[key,x.value]));
-   const recordChanges={},deleteChanges={};
-   for(const [key,x]of desiredSafe)if(JSON.stringify(remoteRecordMap[key])!==JSON.stringify(x.value))recordChanges[x.id]=x.value;
-   for(const [key,x]of remoteSafe)if(!desiredRecords[key])recordChanges[x.id]=null;
-   for(const [key,x]of desiredDeleteSafe)if(remoteDeleteMap[key]!==x.value)deleteChanges[x.id]=x.value;
-   for(const [key,x]of remoteDeleteSafe)if(!desiredDeleteSafe.has(key))deleteChanges[x.id]=null;
-   const recordsChanged=JSON.stringify(merged.rec)!==JSON.stringify(rec),localChanged=recordsChanged||deletedKey(merged.del)!==deletedKey(del);
-   if(localChanged){rec=merged.rec;del=merged.del;prevIds=new Set(rec.map(r=>r.id));persist();draw()}
-   if(Object.keys(recordChanges).length||Object.keys(deleteChanges).length)await writeFirebaseBatches(recordChanges,deleteChanges);
-   if(!v2Ready){
-    // Publish the migration marker only after every data batch has been acknowledged.
-    await firebaseWrite('shp2/meta','PUT',{schema:2,ready:true,migratedAt:Date.now(),recordCount:merged.rec.length,deletedCount:Object.keys(merged.del).length});
-   }
-   completed=true;break;
-  }
-  if(!completed)throw new Error('تعذّر إكمال المزامنة بعد تجديد المصادقة عدة مرات');
-  syncErr=0;lastSyncCount=rec.length;lastSync=new Date().toLocaleTimeString('ar-DZ-u-nu-latn',{hour:'2-digit',minute:'2-digit'});syncFlash=Date.now()+5000;
-  if(syncRevision===revisionAtStart){syncDirty=false;persistSyncState()}else{syncDirty=true;persistSyncState();schedSync()}
-  if(manual)toast(lastSyncCount?'✔ تمت المزامنة — '+lastSyncCount+' سجل':'✔ تمت المزامنة — لا توجد سجلات');clearTimeout(syncFlashTimer);syncFlashTimer=setTimeout(()=>{syncFlash=0;paintSyncButton()},5100);
- }catch(e){syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');if(cfg.rt){syncDirty=true;persistSyncState()}if(manual)alert('فشلت المزامنة: '+syncErrMsg)}
- syncing=0;badge();paintSyncButton();
+ if(cfg.provider!=='supabase'){
+  syncErr=1;syncErrMsg='هذا الإصدار يستخدم Supabase فقط؛ سجّل الدخول بحساب Supabase';
+  if(manual)alert(syncErrMsg);
+  paintSyncButton();badge();return;
+ }
+ return syncSupabaseNow(manual);
 }
 $('#cs').onclick=async()=>{
  if(syncing)return;
@@ -360,11 +317,7 @@ $('#cs').onclick=async()=>{
 	   try{const j=await supabaseAuth(create?'signup':'token?grant_type=password',{email:em,password:pw});if(!j.access_token||!j.refresh_token){alert('تم إرسال طلب إنشاء الحساب. أكّد بريدك الإلكتروني ثم اضغط مزامنة مرة أخرى واختر تسجيل الدخول.');return}const uid=j.user&&j.user.id||'';if(!uid)throw new Error('لم يُرجع Supabase معرّف الحساب');const bound=localStorage.getItem('shpsb-owner-uid');if(bound&&bound!==uid)throw new Error('هذا الجهاز مرتبط بحساب Supabase آخر؛ لن تُرفع بياناته إلى حساب مختلف');if(!bound){const ok=confirm(`قبل أول مزامنة: سيُدمج ${rec.length} سجل محلي مع حساب Supabase ${j.user.email||em}. قد تكون بعض السجلات نسخاً محلية من Firebase؛ لن نكتب إلى Firebase أو نحذف منه، لكن سيتم رفع السجلات المحلية لهذا الحساب فقط. هل توافق؟`);if(!ok){try{await fetch(SUPABASE_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+j.access_token}})}catch(x){}return}localStorage.setItem('shpsb-owner-uid',uid)}cfg={provider:'supabase',rt:j.refresh_token,idt:j.access_token,exp:Date.now()+(j.expires_in||3600)*1000,uid,email:j.user.email||em};saveCfg();syncDirty=!!rec.length;if(syncDirty)persistSyncState();$('#logoutSync').disabled=false;await syncNow(1)}
 	   catch(e){cfg={};syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');$('#logoutSync').disabled=true;alert('تعذّر الاتصال بحساب Supabase.\n'+syncErrMsg+'\nتأكد من تفعيل التسجيل بالبريد وكلمة المرور ومن تأكيد البريد عند إنشاء الحساب.')}badge();return;
 	  }
-	  const key=window.POMPE_FIREBASE_API_KEY||'',url='https://pompe39-79a21-default-rtdb.firebaseio.com';if(!key)return toast('إعداد المزامنة غير متاح — يجب تهيئة مفتاح Firebase الآمن');if(!/^https:\/\//.test(url))return toast('رابط غير صالح');
-  const em=(prompt('1/2: البريد الإلكتروني')||'').trim(),pw=prompt('2/2: كلمة المرور (8 أحرف فأكثر)')||'';if(!em||pw.length<8)return toast('بريد أو كلمة مرور غير صالحة');
-  const nw=confirm('هل هذا أول جهاز (إنشاء حساب جديد)؟\nموافق = إنشاء حساب جديد\nإلغاء = تسجيل دخول لحساب موجود');
-  try{cfg={key,url};const j=await authCall(nw?'signUp':'signInWithPassword',{email:em,password:pw,returnSecureToken:true});cfg.rt=j.refreshToken;cfg.idt=j.idToken;cfg.exp=Date.now()+j.expiresIn*1000;cfg.uid=j.localId;cfg.email=em;saveCfg();syncDirty=!!rec.length;if(syncDirty)persistSyncState();$('#logoutSync').disabled=false;await syncNow(1)}
-  catch(e){cfg={};syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');$('#logoutSync').disabled=true;const M={EMAIL_EXISTS:'البريد مستخدم: اختر تسجيل دخول',INVALID_LOGIN_CREDENTIALS:'بريد أو كلمة مرور خاطئة',EMAIL_NOT_FOUND:'الحساب غير موجود',INVALID_PASSWORD:'كلمة مرور خاطئة',OPERATION_NOT_ALLOWED:'فعّل Email/Password في Authentication، أو التسجيل مغلق'};alert('تعذّر الاتصال بالحساب.\nنص الخطأ: '+e.message+'\n(أرسل هذا النص كما هو)');toast('⚠ '+(M[e.message]||e.message))}badge();return;
+	  return toast('إعداد المزامنة غير متاح — Supabase هو مزود المزامنة الوحيد في هذا الإصدار');
  }
  await syncNow(1);
 };

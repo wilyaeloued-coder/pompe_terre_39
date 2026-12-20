@@ -247,37 +247,32 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     await page.waitForFunction(() => rec.some(r => r.plate === '00003.004.02'));
     const restoredQuantity = await page.evaluate(() => rec.find(r => r.plate === '00003.004.02').qty);
     if (restoredQuantity !== '999999999999999999999.00000000000000001') throw new Error(`JSON restore lost exact quantity: ${restoredQuantity}`);
-    let legacyValue = {rec:[],del:{'deleted-record':1765300000000}}, patchCount = 0, patchValue = null, migrationMarker = null, syncWrites = [];
-    let resolveCloudPatch,resolveMigrationMarker; const cloudPatch = new Promise(resolve => { resolveCloudPatch = resolve; }); const markerWrite = new Promise(resolve => { resolveMigrationMarker = resolve; }); let denyNextRead = false;
-    await page.route('https://sync-test.invalid/**', async route => {
+    let supabaseRows = [], upsertBodies = [], denyNextRead = false;
+    await page.route('https://zkwqrmnnqvrclgmazgzc.supabase.co/**', async route => {
       const request = route.request(), method = request.method(), origin = request.headers().origin || '*';
-      const cors = {'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'OPTIONS,GET,PATCH','Access-Control-Allow-Headers':'content-type'};
+      const cors = {'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'OPTIONS,GET,POST','Access-Control-Allow-Headers':'content-type,apikey,authorization,prefer,range,range-unit'};
       if (method === 'OPTIONS') return route.fulfill({status:204,headers:cors});
-      if (method === 'GET' && denyNextRead) { denyNextRead=false; return route.fulfill({status:403,headers:{...cors,'Content-Type':'application/json'},body:JSON.stringify({error:'Permission denied'})}); }
-      if (method === 'GET') {
-        const path=new URL(request.url()).pathname;
-        const value=path.endsWith('/shp2/meta.json')?null:path.endsWith('/shp2.json')?null:legacyValue;
-        return route.fulfill({status:200,headers:{...cors,'Content-Type':'application/json'},body:JSON.stringify(value)});
-      }
-      if (method === 'PATCH') { patchCount++;patchValue=request.postDataJSON();syncWrites.push('PATCH');resolveCloudPatch();return route.fulfill({status:200,headers:cors,body:'null'}); }
-      if (method === 'PUT' && new URL(request.url()).pathname.endsWith('/shp2/meta.json')) { migrationMarker=request.postDataJSON();syncWrites.push('READY');resolveMigrationMarker();return route.fulfill({status:200,headers:cors,body:'null'}); }
+      if (method === 'GET' && denyNextRead) { denyNextRead=false; return route.fulfill({status:403,headers:{...cors,'Content-Type':'application/json'},body:JSON.stringify({message:'Permission denied'})}); }
+      if (method === 'GET') return route.fulfill({status:200,headers:{...cors,'Content-Type':'application/json','Content-Range':'*/0'},body:JSON.stringify(supabaseRows)});
+      if (method === 'POST') { upsertBodies.push(request.postDataJSON()); return route.fulfill({status:201,headers:cors,body:''}); }
       return route.fulfill({status:405,headers:cors,body:'{}'});
     });
     await page.evaluate(() => {
       const local=[{id:'sync-local',plate:'00004.001.01',date:'2026-12-10',dest:'الوادي',qty:'7.125',price:''}];
-      localStorage.setItem('shpcfg',JSON.stringify({key:'test-key',url:'https://sync-test.invalid',rt:'test-refresh',idt:'test-id-token',exp:Date.now()+3600000,uid:'test-user',email:'sync-test@example.test'}));
+      localStorage.setItem('shpcfg',JSON.stringify({provider:'supabase',rt:'test-refresh',idt:'test-id-token',exp:Date.now()+3600000,uid:'test-user',email:'sync-test@example.test'}));
+      localStorage.setItem('shpsb-owner-uid','test-user');
       localStorage.setItem('shp4',JSON.stringify({v:7,ts:Date.now(),rec:local,del:{}}));localStorage.setItem('shpsyncdirty','1');
     });
     await page.reload({waitUntil:'networkidle'});
     if (!(await page.locator('#logoutSync').isVisible())) throw new Error('sync logout button is not visible for a connected account');
-    await Promise.race([cloudPatch,new Promise((_,reject)=>setTimeout(()=>reject(new Error('mocked Firebase PATCH timed out')),10000))]);
-    await Promise.race([markerWrite,new Promise((_,reject)=>setTimeout(()=>reject(new Error('mocked migration marker timed out')),10000))]);
-    if (patchCount!==1 || patchValue?.['records/sync-local']?.qty!=='7.125' || migrationMarker?.schema!==2 || migrationMarker?.ready!==true || syncWrites.join(',')!=='PATCH,READY') throw new Error(`mocked Firebase sync mismatch: ${JSON.stringify({patchCount,patchValue,migrationMarker,syncWrites})}`);
+    await page.waitForFunction(() => document.querySelector('#syncTitle').textContent === 'تمت المزامنة ✓' || document.querySelector('#syncMeta').innerText.includes('الحساب متصل'));
+    const posted = upsertBodies.flat();
+    if (posted.length!==1 || posted[0]?.record_id!=='sync-local' || posted[0]?.record?.qty!=='7.125') throw new Error(`mocked Supabase sync mismatch: ${JSON.stringify({posted})}`);
     denyNextRead=true;let syncErrorAlert='';page.once('dialog',dialog=>{syncErrorAlert=dialog.message();dialog.accept()});await page.locator('#cs').click();
     await page.waitForFunction(()=>document.querySelector('#syncTitle').textContent==='تعذّرت المزامنة');
-    if (!syncErrorAlert.includes('Permission denied') || !(await page.locator('#syncMeta').innerText()).includes('Permission denied')) throw new Error(`Firebase error detail not exposed: ${syncErrorAlert}`);
+    if (!syncErrorAlert.includes('Permission denied') || !(await page.locator('#syncMeta').innerText()).includes('Permission denied')) throw new Error(`Supabase error detail not exposed: ${syncErrorAlert}`);
     if (errors.length) throw new Error(`console/page errors: ${errors.join(' | ')}`);
-    console.log('PASS UI: plate/import regressions plus mocked Firebase batch PATCH, object tombstones, and permission diagnostics');
+    console.log('PASS UI: plate/import regressions plus Supabase upsert and permission diagnostics');
   } finally {
     await browser.close();
     server.close();
