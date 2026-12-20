@@ -37,6 +37,12 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     page.on('console', msg => { if (msg.type() === 'error' && !msg.text().includes('403 (Forbidden)')) errors.push(`${msg.text()}${msg.location().url ? ` [${msg.location().url}]` : ''}`); });
     page.on('pageerror', err => errors.push(err.message));
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+    await page.locator('#accessCode').fill('WRONG');
+    await page.locator('#loginButton').click();
+    if (!(await page.locator('#loginStatus').innerText()).includes('غير صحيح') || await page.locator('.app').isVisible()) throw new Error('invalid access code was accepted');
+    await page.locator('#accessCode').fill('ELOUED39');
+    await page.locator('#loginButton').click();
+    if (!(await page.locator('.app').isVisible()) || await page.locator('#loginScreen').isVisible()) throw new Error('valid access code did not unlock the app');
     await page.waitForFunction(() => window.WilayaCatalog && typeof window.WilayaCatalog.resolve === 'function');
     const checks = await page.evaluate(() => {
       const aliases = ['الجزائر', 'ولاية الجزائر', '16 - الجزائر', 'Alger', 'Oran', 'وادي سوف', 'تامنغست', 'مسيلة', 'توقرت', 'إن صالح', 'إن قزام', 'ايليزي'];
