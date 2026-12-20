@@ -4,7 +4,7 @@ const path = require('path');
 const assert = require('assert/strict');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const start = html.indexOf('const firebasePath=');
-const end = html.indexOf('async function syncNow(', start);
+const end = html.indexOf('const SUPABASE_URL=', start);
 assert(start >= 0 && end > start, 'Firebase batch sync helpers must exist');
 const source = html.slice(start, end);
 const requests = [];
