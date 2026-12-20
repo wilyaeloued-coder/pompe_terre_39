@@ -157,7 +157,7 @@
   function audit(records, filters) {
     filters = filters || {};
     const normalizeDest = typeof filters.normalizeDest === 'function' ? filters.normalizeDest : (root.WilayaCatalog ? root.WilayaCatalog.group : value => String(value == null ? '' : value).trim());
-    const eligible = [], excluded = [], duplicatesByDay = new Map();
+    const eligible = [], excluded = [], duplicatesByDay = new Map(), plateDates = new Map();
     for (const r of (Array.isArray(records) ? records : [])) {
       const plate = String(r && r.plate != null ? r.plate : ''), date = String(r && r.date || ''), dest = String(r && r.dest || '').trim();
       const q = decimalParts(r && r.qty);
@@ -168,6 +168,8 @@
       const pk = normalizePlate(plate), dk = duplicateKey(plate, date);
       if (!duplicatesByDay.has(dk)) duplicatesByDay.set(dk, []);
       duplicatesByDay.get(dk).push(r);
+      if (!plateDates.has(pk)) plateDates.set(pk, new Map());
+      plateDates.get(pk).set(date, (plateDates.get(pk).get(date) || 0) + 1);
     }
     const total = sumDecimal(eligible.map(r => r.qty));
     const expectedParsed = filters.expectedTotal == null || String(filters.expectedTotal).trim() === '' ? null : decimalParts(filters.expectedTotal);
@@ -192,11 +194,12 @@
         differentDestination, differentWeight, differentPrice, conflict: differentDestination || differentWeight || differentPrice, records: rows};
     });
     const destinationTotal = sumDecimal(destinations.map(x => x.sum));
+    const crossDay = [...plateDates].filter(([, dates]) => dates.size > 1).map(([plate, dates]) => ({plate, dates: [...dates.keys()], count: [...dates.values()].reduce((a, b) => a + b, 0)}));
     return {checked: (Array.isArray(records) ? records.length : 0), eligible: eligible.length, excluded,
       total: total.exact, totalValue: total.value, dayTotal: sumDecimal(days.map(x => x.sum)).exact,
       weekTotal: sumDecimal(weeks.map(x => x.sum)).exact, monthTotal: sumDecimal(months.map(x => x.sum)).exact,
       destinationTotal: destinationTotal.exact, detailMatches: total.exact === destinationTotal.exact, expectedComparison,
-      days, weeks, months, destinations, sameDayDuplicates, crossDay: [],
+      days, weeks, months, destinations, sameDayDuplicates, crossDay,
       filter: {from: filters.from || '', to: filters.to || '', dest: filters.dest || ''}};
   }
 

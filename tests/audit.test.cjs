@@ -42,7 +42,14 @@ const test = async (name, fn) => { await fn(); console.log('PASS ' + name); };
   });
   await test('4: اللوحة نفسها في يوم آخر تبقى ويظهر التكرار العابر للأيام', () => {
     const a=engine.audit([valid('00001.001.01',10,'2026-12-07'),valid('00001.001.01',20,'2026-12-08')]);
-    assert.equal(a.eligible,2); assert.equal(a.sameDayDuplicates.length,0); assert.equal(a.crossDay.length,0);
+    assert.equal(a.eligible,2); assert.equal(a.crossDay.length,1);
+  });
+  await test('4ب: عداد الإحصاء يحسب الشاحنة مرة في اليوم ويعيدها في يوم آخر', () => {
+    const ctx=vm.createContext({PompeAudit:engine,Set});
+    const start=html.indexOf('const uniqueTruckDayCount='); const end=html.indexOf('const scope=',start);
+    assert(start>=0&&end>start); vm.runInContext(html.slice(start,end),ctx);
+    const rows=[valid('00001.001.01',10,'2026-12-07'),valid('00001.001.01',10,'2026-12-07'),valid('00001.001.01',20,'2026-12-08'),valid('00002.001.01',30,'2026-12-08')];
+    ctx.rows=rows; assert.equal(vm.runInContext('uniqueTruckDayCount(rows)',ctx),3); assert.equal(rows.length,4);
   });
   await test('5: اللوحة الطويلة والأصفار البادئة نص محفوظ', () => {
     const plate='000012345678901234567890123456';
