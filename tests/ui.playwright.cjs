@@ -267,6 +267,7 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
       localStorage.setItem('shp4',JSON.stringify({v:7,ts:Date.now(),rec:local,del:{}}));localStorage.setItem('shpsyncdirty','1');
     });
     await page.reload({waitUntil:'networkidle'});
+    if (!(await page.locator('#logoutSync').isVisible())) throw new Error('sync logout button is not visible for a connected account');
     await Promise.race([cloudPatch,new Promise((_,reject)=>setTimeout(()=>reject(new Error('mocked Firebase PATCH timed out')),10000))]);
     await Promise.race([markerWrite,new Promise((_,reject)=>setTimeout(()=>reject(new Error('mocked migration marker timed out')),10000))]);
     if (patchCount!==1 || patchValue?.['records/sync-local']?.qty!=='7.125' || migrationMarker?.schema!==2 || migrationMarker?.ready!==true || syncWrites.join(',')!=='PATCH,READY') throw new Error(`mocked Firebase sync mismatch: ${JSON.stringify({patchCount,patchValue,migrationMarker,syncWrites})}`);
