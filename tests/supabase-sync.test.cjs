@@ -18,7 +18,7 @@ const ctx = vm.createContext({
     if (url.endsWith('/auth/v1/signup')) return new Response(JSON.stringify({access_token:'signup-access',refresh_token:'signup-refresh',user:{id:'owner-uuid'}}), {status:200,headers:{'Content-Type':'application/json'}});
     if (url.includes('/auth/v1/token')) return new Response(JSON.stringify({access_token:'new-access',refresh_token:'new-refresh',expires_in:3600,user:{id:'owner-uuid',email:'owner@example.test'}}), {status:200,headers:{'Content-Type':'application/json'}});
     if (url.includes('/rest/v1/shipment_sync')) {
-      if ((options.method || 'GET') === 'POST') return new Response(null, {status:204});
+      if ((options.method || 'GET') === 'POST') return new Response('', {status:201});
       return new Response(JSON.stringify(responseRows), {status:200,headers:{'Content-Type':'application/json'}});
     }
     throw new Error('Unexpected request '+url);
