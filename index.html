@@ -274,14 +274,14 @@ async function supabaseRequest(path,options={}){const token=await supabaseToken(
 const supabaseRecordSignature=r=>JSON.stringify(norm0(r));
 const supabaseShadow=(record,suffix='cloud-conflict')=>{const id=String(record&&record.id||''),tail='--'+suffix+'-'+remoteConflictHash(record);return {...record,id:id.slice(0,200-tail.length)+tail}};
 const supabaseTimestamp=value=>{const d=typeof value==='number'?new Date(value):new Date(value);if(!Number.isFinite(d.getTime()))throw new Error('طابع زمني غير صالح في المزامنة');return d.toISOString()};
-async function supabaseReadAll(){const rows=[];for(let offset=0;;offset+=1000){const q=new URLSearchParams({select:'record_id,record,updated_at,deleted_at',owner_id:'eq.'+cfg.uid,order:'updated_at.asc'});const part=await supabaseRequest('/rest/v1/shipment_sync?'+q.toString(),{headers:{'Range-Unit':'items','Range':offset+'-'+(offset+999)}});if(!Array.isArray(part))throw new Error('استجابة Supabase غير متوقعة');rows.push(...part);if(part.length<1000)break}return rows}
+async function supabaseReadAll(includeDeletes=true){const rows=[];for(let offset=0;;offset+=1000){const q=new URLSearchParams({select:'record_id,record,updated_at,deleted_at',owner_id:'eq.'+cfg.uid,order:'updated_at.asc'});if(!includeDeletes)q.set('deleted_at','is.null');const part=await supabaseRequest('/rest/v1/shipment_sync?'+q.toString(),{headers:{'Range-Unit':'items','Range':offset+'-'+(offset+999)}});if(!Array.isArray(part))throw new Error('استجابة Supabase غير متوقعة');rows.push(...part);if(part.length<1000)break}return rows}
 async function supabaseWriteRows(rows){for(let i=0;i<rows.length;i+=100){const part=rows.slice(i,i+100);await supabaseRequest('/rest/v1/shipment_sync?on_conflict=owner_id%2Crecord_id',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(part)})}}
 async function syncSupabaseNow(manual){
  if(!cfg.rt||syncing)return;if(!navigator.onLine){if(manual)toast('لا يوجد اتصال بالإنترنت');paintSyncButton();badge();return}
  const owner=localStorage.getItem('shpsb-owner-uid');if(!owner||owner!==cfg.uid){syncErr=1;syncErrMsg='هذا الجهاز غير مربوط بحساب المزامنة المصرّح به؛ سجّل الخروج ثم أعد الربط بعد الموافقة';if(manual)alert(syncErrMsg);paintSyncButton();badge();return}
  syncing=1;syncErr=0;syncErrMsg='';const revisionAtStart=syncRevision;paintSyncButton();badge();
  try{
-  const rows=await supabaseReadAll(),remoteRecords=[],remoteDeletes={};
+  const rows=await supabaseReadAll(rec.length>0||Object.keys(del||{}).length>0),remoteRecords=[],remoteDeletes={};
   for(const row of rows){const id=String(row.record_id||'');if(!id||id.length>200)throw new Error('معرّف سجل سحابي غير صالح؛ أُوقفت المزامنة لحماية البيانات');if(row.deleted_at){remoteDeletes[id]=Date.parse(row.deleted_at)||row.deleted_at;continue}if(!row.record||typeof row.record!=='object')throw new Error('سجل سحابي ناقص؛ أُوقفت المزامنة لحماية البيانات');const r={...row.record,id};remoteRecords.push(r)}
   const localById=new Map(rec.filter(r=>r&&r.id).map(r=>[String(r.id),r])),cloudSafe=[];
   for(const r of remoteRecords){const local=localById.get(String(r.id));if(local&&supabaseRecordSignature(local)!==supabaseRecordSignature(r)){const shadow=supabaseShadow(r);cloudSafe.push(shadow)}else cloudSafe.push(r)}

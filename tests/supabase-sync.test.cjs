@@ -55,6 +55,9 @@ vm.runInContext(source, ctx);
   assert.equal(read.options.headers.apikey, 'sb_publishable_test-key');
   assert.equal(read.options.headers.Range, '0-999');
 
+  await ctx.supabaseReadAll(false);
+  assert(calls.at(-1).url.includes('deleted_at=is.null'), 'empty-device bootstrap must skip old tombstones');
+
   await ctx.supabaseWriteRows([
     {owner_id:'owner-uuid',record_id:'local-1',record:{id:'local-1',plate:'00002.001.01',date:'2026-12-07',dest:'الوادي',qty:'20'},updated_at:'2026-12-20T00:00:00.000Z',deleted_at:null},
     {owner_id:'owner-uuid',record_id:'deleted-1',record:null,updated_at:'2026-12-20T00:00:00.000Z',deleted_at:'2026-12-20T00:00:00.000Z'}
