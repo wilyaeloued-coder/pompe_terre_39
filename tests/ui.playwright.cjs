@@ -43,6 +43,7 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     await page.locator('#accessCode').fill('ELOUED39');
     await page.locator('#loginButton').click();
     if (!(await page.locator('.app').isVisible()) || await page.locator('#loginScreen').isVisible()) throw new Error('valid access code did not unlock the app');
+    if (!(await page.locator('#logoutSync').isVisible()) || !(await page.locator('#logoutSync').isDisabled())) throw new Error('sync logout button should be visible but disabled before account connection');
     await page.waitForFunction(() => window.WilayaCatalog && typeof window.WilayaCatalog.resolve === 'function');
     const checks = await page.evaluate(() => {
       const aliases = ['الجزائر', 'ولاية الجزائر', '16 - الجزائر', 'Alger', 'Oran', 'وادي سوف', 'تامنغست', 'مسيلة', 'توقرت', 'إن صالح', 'إن قزام', 'ايليزي'];
