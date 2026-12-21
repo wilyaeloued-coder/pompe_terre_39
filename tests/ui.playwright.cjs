@@ -247,6 +247,24 @@ function realpathSafe(file) { try { return realpathSync(file); } catch { return 
     await page.waitForFunction(() => rec.some(r => r.plate === '00003.004.02'));
     const restoredQuantity = await page.evaluate(() => rec.find(r => r.plate === '00003.004.02').qty);
     if (restoredQuantity !== '999999999999999999999.00000000000000001') throw new Error(`JSON restore lost exact quantity: ${restoredQuantity}`);
+    await page.evaluate(() => {
+      rec = [{id:'pre-restore-only',plate:'00009.001.01',date:'2026-12-21',dest:'الوادي',qty:'2',price:''}];
+      del = {older:Date.now()-1000};
+      prevIds = new Set(rec.map(r => r.id));
+      save();
+    });
+    const tombstoneTime = Date.now();
+    const snapshot = {v:7,kind:'snapshot',ts:tombstoneTime,rec:[{id:'snapshot-kept',plate:'00010.001.01',date:'2026-12-21',dest:'الوادي',qty:'5.125',price:''}],del:{olderBackup:tombstoneTime-2000,'snapshot-kept':tombstoneTime-1000,'snapshot-deleted':tombstoneTime-500}};
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#jf').setInputFiles({name:'نسخة_احتياطية_2026-12-20.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
+    await page.waitForFunction(() => rec.length === 1 && rec[0].id === 'snapshot-kept' && document.querySelector('#toast').textContent.includes('تم استرجاع النسخة'));
+    const restoredSnapshot = await page.evaluate(() => ({records:rec.map(r=>({...r})),deletes:{...del},stored:JSON.parse(localStorage.getItem('shp4'))}));
+    if (restoredSnapshot.records[0].qty !== '5.125' || restoredSnapshot.records[0].id !== 'snapshot-kept') throw new Error(`snapshot restore changed its record: ${JSON.stringify(restoredSnapshot)}`);
+    if (!restoredSnapshot.deletes.older || !restoredSnapshot.deletes.olderBackup || !restoredSnapshot.deletes['pre-restore-only'] || !restoredSnapshot.deletes['snapshot-deleted'] || restoredSnapshot.deletes['snapshot-kept']) throw new Error(`snapshot tombstones were not reconciled safely: ${JSON.stringify(restoredSnapshot.deletes)}`);
+    if (restoredSnapshot.stored.rec[0].id !== 'snapshot-kept' || restoredSnapshot.stored.del['snapshot-deleted'] !== snapshot.del['snapshot-deleted']) throw new Error('snapshot data was not written to local storage');
+    await page.reload({waitUntil:'networkidle'});
+    await page.waitForFunction(() => rec.length === 1 && rec[0].id === 'snapshot-kept');
+    if (!((await page.locator('#st').innerText()).includes('5.125'))) throw new Error('restored snapshot did not refresh dashboard statistics after reload');
     let supabaseRows = [], upsertBodies = [], denyNextRead = false;
     await page.route('https://zkwqrmnnqvrclgmazgzc.supabase.co/**', async route => {
       const request = route.request(), method = request.method(), origin = request.headers().origin || '*';
