@@ -220,110 +220,58 @@ const grpBy=(l,f)=>PompeAudit.groupBy(l,f).map(g=>[g.key,{n:g.count,q:g.sum}]);
 let rec=[],sk='date',sd=-1,lim=300,edit=null,lastCleanup={duplicates:0,invalid:0};
 let fh=null,saveErr=0;
 const idb=(m,k,v)=>new Promise(res=>{try{const q=indexedDB.open('shpdb',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onerror=()=>res(null);q.onsuccess=()=>{try{const t=q.result.transaction('kv',m==='get'?'readonly':'readwrite'),o=t.objectStore('kv'),r=m==='get'?o.get(k):o.put(v,k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}}}catch(e){res(null)}});
-const badge=()=>{const e=$('#sv');if(e)e.textContent=(saveErr?'⚠ فشل الحفظ':'💾 محفوظ محلياً '+new Date().toLocaleTimeString('ar-DZ-u-nu-latn',{hour:'2-digit',minute:'2-digit'}))+(fh?' • 📁 ملف':'')+(cfg.rt?(syncing?' • ☁ جاري المزامنة':!navigator.onLine?' • دون اتصال':syncDirty?' • تغييرات غير متزامنة':lastSync?' • تمت المزامنة '+lastSync:' • جاهز للمزامنة'):'');paintSyncButton()};
+const badge=()=>{const e=$('#sv');if(e)e.textContent=(saveErr?'⚠ فشل الحفظ':'💾 محفوظ محلياً '+new Date().toLocaleTimeString('ar-DZ-u-nu-latn',{hour:'2-digit',minute:'2-digit'}))+(fh?' • 📁 ملف':'')+(cfg.refreshToken?(syncing?' • ☁ جاري المزامنة':!navigator.onLine?' • دون اتصال':syncDirty?' • تغييرات غير متزامنة':lastSync?' • تمت المزامنة '+lastSync:' • جاهز للمزامنة'):'');paintSyncButton()};
 const persistSyncState=()=>{try{localStorage.setItem('shpsyncdirty',syncDirty?'1':'0');if(lastSync)localStorage.setItem('shpsyncedat',lastSync);localStorage.setItem('shpsynccount',String(lastSyncCount))}catch(e){}};
-const paintSyncButton=()=>{const diag=$('#syncDiag');if(diag){const u=cfg.uid||'',short=u?(u.slice(0,6)+'…'+u.slice(-4)):'—';diag.textContent=cfg.rt?('الحساب: '+(cfg.email||'البريد غير محفوظ')+' • UID: '+short+' • محلياً: '+rec.length+' سجل'):'الحساب السحابي غير مربوط';}const b=$('#cs');if(!b)return;const title=$('#syncTitle'),meta=$('#syncMeta'),icon=$('#syncIcon'),dot=$('#syncDot'),offline=!navigator.onLine;const dirty=!!(rec.length&&(!cfg.rt||syncDirty)),countText=lastSync?`آخر مزامنة ${lastSync} • ${lastSyncCount} سجل`:'';b.disabled=!!syncing;b.setAttribute('aria-busy',String(!!syncing));b.classList.toggle('is-syncing',!!syncing);b.classList.toggle('is-dirty',dirty&&!syncing);b.classList.toggle('is-offline',offline&&!syncing);b.classList.toggle('is-error',!!syncErr&&!syncing&&!offline);b.classList.toggle('is-success',!syncing&&!offline&&!dirty&&!syncErr&&Date.now()<syncFlash);dot.hidden=!(dirty&&!syncing);icon.textContent=syncing?'⟳':'☁';if(syncing){title.textContent='جاري المزامنة...';meta.textContent='يتم تبادل التغييرات بأمان';return}if(offline){title.textContent='دون اتصال';meta.textContent='الحفظ المحلي مستمر';return}if(syncErr){title.textContent='تعذّرت المزامنة';meta.textContent=syncErrMsg?('السبب: '+syncErrMsg.slice(0,120)):'تغييرات محفوظة محلياً — اضغط لإعادة المحاولة';return}if(dirty){title.textContent='تغييرات غير متزامنة';meta.textContent=cfg.rt?'اضغط للمزامنة الآن':'اضغط لربط الحساب ومزامنة البيانات';return}if(Date.now()<syncFlash){title.textContent='تمت المزامنة ✓';meta.textContent=countText||'اكتملت المزامنة';return}title.textContent='مزامنة الآن';meta.textContent=cfg.rt?(countText||'الحساب متصل — اضغط للمزامنة'):'اضغط لربط حساب المزامنة'};
+const paintSyncButton=()=>{const diag=$('#syncDiag');if(diag){const u=cfg.uid||'',short=u?(u.slice(0,6)+'…'+u.slice(-4)):'—';diag.textContent=cfg.refreshToken?('الحساب: '+(cfg.email||'البريد غير محفوظ')+' • UID: '+short+' • محلياً: '+rec.length+' سجل'):'الحساب السحابي غير مربوط';}const b=$('#cs');if(!b)return;const title=$('#syncTitle'),meta=$('#syncMeta'),icon=$('#syncIcon'),dot=$('#syncDot'),offline=!navigator.onLine;const dirty=!!(rec.length&&(!cfg.refreshToken||syncDirty)),countText=lastSync?`آخر مزامنة ${lastSync} • ${lastSyncCount} سجل`:'';b.disabled=!!syncing;b.setAttribute('aria-busy',String(!!syncing));b.classList.toggle('is-syncing',!!syncing);b.classList.toggle('is-dirty',dirty&&!syncing);b.classList.toggle('is-offline',offline&&!syncing);b.classList.toggle('is-error',!!syncErr&&!syncing&&!offline);b.classList.toggle('is-success',!syncing&&!offline&&!dirty&&!syncErr&&Date.now()<syncFlash);dot.hidden=!(dirty&&!syncing);icon.textContent=syncing?'⟳':'☁';if(syncing){title.textContent='جاري المزامنة...';meta.textContent='يتم تبادل التغييرات بأمان';return}if(offline){title.textContent='دون اتصال';meta.textContent='الحفظ المحلي مستمر';return}if(syncErr){title.textContent='تعذّرت المزامنة';meta.textContent=syncErrMsg?('السبب: '+syncErrMsg.slice(0,120)):'تغييرات محفوظة محلياً — اضغط لإعادة المحاولة';return}if(dirty){title.textContent='تغييرات غير متزامنة';meta.textContent=cfg.refreshToken?'اضغط للمزامنة الآن':'اضغط لربط الحساب ومزامنة البيانات';return}if(Date.now()<syncFlash){title.textContent='تمت المزامنة ✓';meta.textContent=countText||'اكتملت المزامنة';return}title.textContent='مزامنة الآن';meta.textContent=cfg.refreshToken?(countText||'الحساب متصل — اضغط للمزامنة'):'اضغط لربط حساب المزامنة'};
 
 async function fileWrite(o){if(!fh)return;try{if(await fh.queryPermission({mode:'readwrite'})!=='granted'){$('#sv').textContent='⚠ اضغط «ربط ملف حفظ JSON» لتجديد إذن الملف';return}const w=await fh.createWritable();await w.write(JSON.stringify(o));await w.close()}catch(e){}}
-let del={},prevIds=new Set(),cfg={},syncing=0,syncErr=0,syncErrMsg='',lastSync='',lastSyncCount=0,syncTm=0,useEtag=true,syncDirty=false,syncRevision=0,syncFlash=0,syncFlashTimer=0;
-try{cfg=JSON.parse(localStorage.getItem('shpcfg')||'{}');lastSync=localStorage.getItem('shpsyncedat')||'';lastSyncCount=Number(localStorage.getItem('shpsynccount')||0);syncDirty=!!cfg.rt&&localStorage.getItem('shpsyncdirty')==='1'}catch(e){}
+let del={},prevIds=new Set(),cfg={},syncing=0,syncErr=0,syncErrMsg='',lastSync='',lastSyncCount=0,syncTm=0,useEtag=false,syncDirty=false,syncRevision=0,syncFlash=0,syncFlashTimer=0,syncCursor='',syncQueue={records:{},deletes:{}},localBaseline=new Map();
+try{cfg=JSON.parse(localStorage.getItem('shpcfg')||'{}');if(cfg.provider!=='supabase')cfg={};lastSync=localStorage.getItem('shpsyncedat')||'';lastSyncCount=Number(localStorage.getItem('shpsynccount')||0);syncDirty=!!cfg.refreshToken&&localStorage.getItem('shpsyncdirty')==='1';syncCursor=localStorage.getItem('shpsupabasecursor')||'';syncQueue=JSON.parse(localStorage.getItem('shpsupabasequeue')||'{"records":{},"deletes":{}}')||{records:{},deletes:{}}}catch(e){cfg={};syncQueue={records:{},deletes:{}}}
 const persist=()=>{const o={v:7,ts:Date.now(),rec,del};saveErr=0;try{localStorage.setItem('shp4',JSON.stringify(o))}catch(e){saveErr=1}idb('put','data',o);fileWrite(o);badge()};
-const save=()=>{const cur=new Set(rec.map(r=>r.id));prevIds.forEach(i=>{if(!cur.has(i))del[i]=Date.now()});cur.forEach(i=>{delete del[i]});prevIds=cur;integrityCache=null;persist();if(cfg.rt){syncRevision++;syncDirty=true;persistSyncState()}schedSync();paintSyncButton();draw()};
+const syncSig=r=>JSON.stringify([r.id||'',normalizePlate(r.plate),String(r.date||''),canon(r.dest),PompeAudit.canonicalDecimal(r.qty),String(r.price||'')]);
+const setLocalBaseline=()=>{localBaseline=new Map(rec.filter(r=>r&&r.id).map(r=>[String(r.id),syncSig(r)]))};
+if(syncCursor)setLocalBaseline();
+const markSyncQueue=()=>{const now=new Set(rec.map(r=>String(r.id)));for(const r of rec){const id=String(r.id);if(localBaseline.get(id)!==syncSig(r)){syncQueue.records[id]={...r};delete syncQueue.deletes[id]}}for(const id of localBaseline.keys())if(!now.has(id)){syncQueue.deletes[id]=Date.now();delete syncQueue.records[id]}};
+const save=()=>{const cur=new Set(rec.map(r=>r.id));prevIds.forEach(i=>{if(!cur.has(i))del[i]=Date.now()});cur.forEach(i=>{delete del[i]});prevIds=cur;integrityCache=null;markSyncQueue();persist();saveSyncCursor();if(cfg.refreshToken){syncRevision++;syncDirty=true;persistSyncState()}schedSync();paintSyncButton();draw()};
 const saveCfg=()=>{try{localStorage.setItem('shpcfg',JSON.stringify(cfg))}catch(e){}};
-const schedSync=()=>{clearTimeout(syncTm);if(cfg.rt)syncTm=setTimeout(()=>syncNow(),1500)};
+const schedSync=()=>{clearTimeout(syncTm);if(cfg.refreshToken)syncTm=setTimeout(()=>syncNow(),1500)};
 function merge(a,b,preferLocal=false){const d=preferLocal?{...b.del,...a.del}:{...a.del,...b.del};if(preferLocal)a.rec.forEach(r=>{if(r&&r.id)delete d[r.id]});const m=new Map(),ordered=preferLocal?[...a.rec,...b.rec]:[...b.rec,...a.rec];ordered.forEach(r=>{if(r&&r.id&&!d[r.id]&&!m.has(r.id))m.set(r.id,norm0(r))});
 const L=[...m.values()].sort((x,y)=>{const k=(x.date+x.id).localeCompare(y.date+y.id);return k||0}),clean=dedupe(L),o=clean.o,keep=new Set(o.map(r=>r.id));lastCleanup={duplicates:clean.duplicates,invalid:clean.invalid};L.forEach(r=>{if(!keep.has(r.id))d[r.id]=Date.now()});return{rec:o,del:d}}
 const idsKey=l=>l.map(r=>r.id).sort().join(','),recordsKey=l=>JSON.stringify(l.map(r=>[r.id||'',normalizePlate(r.plate),String(r.date||''),canon(r.dest),PompeAudit.canonicalDecimal(r.qty),String(r.price||'')]).sort((a,b)=>a[0].localeCompare(b[0]))),deletedKey=d=>Object.keys(d||{}).sort().map(k=>k+':'+d[k]).join('|');
 const remoteDeletedIds=value=>Array.isArray(value)?[...new Set(value.map(String).filter(Boolean))]:value&&typeof value==='object'?Object.keys(value):[];
+const validFirebaseId=id=>!!String(id||'')&&!/[.#$\[\]\/\u0000-\u001f\u007f]/.test(String(id));const validRecordId=validFirebaseId;
+const remotePayload=value=>{if(Array.isArray(value))return{rec:value,del:{}};if(value&&Array.isArray(value.rec))return{rec:value.rec,del:value.del||{}};if(value&&typeof value==='object')return{rec:Object.values(value).filter(x=>x&&typeof x==='object'),del:{}};return{rec:[],del:{}}};
 const firebaseErrorText=(status,payload)=>{const e=payload&&payload.error;return(typeof e==='string'?e:e&&typeof e.message==='string'?e.message:payload&&typeof payload.message==='string'?payload.message:'')||'HTTP '+status};
 async function firebaseResponseError(response){let payload=null;try{payload=await response.clone().json()}catch(e){}return new Error(firebaseErrorText(response.status,payload))}
-async function authCall(ep,body){const sec=ep==='token',r=await fetch(sec?'https://securetoken.googleapis.com/v1/token?key='+cfg.key:'https://identitytoolkit.googleapis.com/v1/accounts:'+ep+'?key='+cfg.key,{method:'POST',headers:{'Content-Type':sec?'application/x-www-form-urlencoded':'application/json'},body:sec?body:JSON.stringify(body)}),j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||'auth');return j}
-async function getTok(){if(cfg.idt&&Date.now()<cfg.exp-60000)return cfg.idt;const j=await authCall('token','grant_type=refresh_token&refresh_token='+encodeURIComponent(cfg.rt));cfg.idt=j.id_token;cfg.rt=j.refresh_token;cfg.exp=Date.now()+j.expires_in*1000;cfg.uid=j.user_id;saveCfg();return cfg.idt}
-const firebasePath=async(path)=>{const t=await getTok();return cfg.url.replace(/\/+$/,'')+'/users/'+cfg.uid+'/'+path+'.json?auth='+encodeURIComponent(t)};
-const firebaseGet=async(path)=>{const r=await fetch(await firebasePath(path),{cache:'no-store'});if(r.status===401){cfg.exp=0;throw Object.assign(new Error('AUTH_EXPIRED'),{authExpired:true})}if(!r.ok)throw await firebaseResponseError(r);return (await r.json())||null};
-const firebaseWrite=async(path,method,data)=>{const r=await fetch(await firebasePath(path),{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(r.status===401){cfg.exp=0;throw Object.assign(new Error('AUTH_EXPIRED'),{authExpired:true})}if(!r.ok)throw await firebaseResponseError(r);return r};
-const asRecordArray=value=>Array.isArray(value)?value:Object.values(value||{}).filter(x=>x&&typeof x==='object');
-const asDeletedMap=value=>Array.isArray(value)?Object.fromEntries(value.map(String).filter(Boolean).map(x=>[x,1])):(value&&typeof value==='object'?value:{});
-const firebaseKeySafe=k=>String(k||'').replace(/[.#$\[\]\/]/g,'_');
-const validFirebaseId=id=>!!String(id||'')&&!/[.#$\[\]\/\u0000-\u001f\u007f]/.test(String(id));
-function firebaseSafeEntries(entries,label){const out=new Map();for(const[rawId,value]of entries){const id=String(rawId),key=firebaseKeySafe(id),prior=out.get(key);if(prior&&prior.id!==id)throw new Error(`تصادم بين معرّفات ${label||'Firebase'} بعد تحويل مفاتيح التخزين؛ أُوقفت المزامنة لحماية السجلات`);if(prior&&JSON.stringify(prior.value)!==JSON.stringify(value))throw new Error(`تعارض في معرّف ${label||'Firebase'} مكرر؛ أُوقفت المزامنة لحماية البيانات`);out.set(key,{id,value})}for(const[key,item]of out)if(!validFirebaseId(item.id))throw new Error(`معرّف ${label||'Firebase'} يحتوي محارف غير آمنة لمسار التخزين؛ أُوقفت المزامنة لحماية البيانات`);return out}
-const remoteConflictHash=value=>{let h=2166136261;for(const ch of JSON.stringify(value)){h=Math.imul(h^ch.codePointAt(0),16777619)>>>0}return h.toString(36)};
-function remoteRecordEntries(records){const out=[],byId=new Map();for(const value of records||[]){if(!value||typeof value!=='object')continue;const originalId=String(value.id||'');if(!originalId)continue;const text=JSON.stringify(value),variants=byId.get(originalId)||[];if(variants.some(x=>x.text===text))continue;let id=originalId;if(variants.length){const base=`${originalId}--remote-conflict-${remoteConflictHash(value)}`;id=base;let n=2;while(out.some(([candidate])=>candidate===id))id=`${base}-${n++}`}const record=id===originalId?value:{...value,id};variants.push({text,id});byId.set(originalId,variants);out.push([id,record])}return firebaseSafeEntries(out,'السجلات البعيدة')}
-async function writeFirebaseBatches(recordMap,deletedMap){
- const entries=[],pathOwners=new Map(),rawIds=new Set();
- const add=(kind,id,value)=>{const raw=String(id),path=kind+'/'+firebaseKeySafe(raw),owner=pathOwners.get(path);if(owner!==undefined&&owner!==raw)throw new Error(`تصادم بين معرّفات ${kind} في Firebase؛ أُوقفت المزامنة لحماية السجلات`);pathOwners.set(path,raw);rawIds.add(raw);entries.push([path,value])};
- Object.entries(recordMap).forEach(([id,value])=>add('records',id,value));
- Object.entries(deletedMap).forEach(([id,value])=>add('deleted',id,value));
- for(const id of rawIds)if(!validFirebaseId(id))throw new Error('معرّف Firebase يحتوي محارف غير آمنة لمسار التخزين؛ أُوقفت المزامنة لحماية البيانات');
- const maxBytes=160*1024,encodedBytes=value=>new TextEncoder().encode(JSON.stringify(value)).byteLength;let batch={},count=0,done=0;
- const send=async()=>{if(!count)return;const bytes=encodedBytes(batch);if(bytes>maxBytes)throw new Error(`حجم دفعة Firebase يتجاوز الحد الآمن (${bytes} bytes)`);await firebaseWrite('shp2','PATCH',batch);done+=count;batch={};count=0;};
- for(const [path,value] of entries){const candidate={...batch,[path]:value};if(count&&encodedBytes(candidate)>maxBytes)await send();batch[path]=value;count++;}
- await send();return done;
-}
+const SUPABASE_URL='https://zkwqrmnnqvrclgmazgzc.supabase.co',SUPABASE_KEY='sb_publishable_ppsSuIIpqcY07uYk_wxinA_JPbVlRJ-';
+const sbHeaders=(token,extra={})=>({'apikey':SUPABASE_KEY,...(token?{Authorization:'Bearer '+token}:{}),...extra});
+const sbJson=async(r)=>{let j=null;try{j=await r.json()}catch(e){}if(!r.ok){const msg=j?.msg||j?.message||j?.error_description||j?.error||('HTTP '+r.status);throw Object.assign(new Error(String(msg)),{status:r.status})}return j};
+const withTimeout=async(promise,ms=20000)=>{let timer;try{return await Promise.race([promise,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new Error('انتهت مهلة الاتصال')),ms)})])}finally{clearTimeout(timer)}};
+async function supabaseAuth(mode,body){const endpoint=mode==='refresh'?'/auth/v1/token?grant_type=refresh_token':mode==='password'?'/auth/v1/token?grant_type=password':'/auth/v1/signup';const r=await withTimeout(fetch(SUPABASE_URL+endpoint,{method:'POST',headers:sbHeaders('',{'Content-Type':'application/json'}),body:JSON.stringify(body)}));return sbJson(r)}
+async function refreshSupabaseToken(){if(!cfg.refreshToken)throw new Error('جلسة المزامنة غير موجودة');const j=await supabaseAuth('refresh',{refresh_token:cfg.refreshToken});cfg.accessToken=j.access_token;cfg.refreshToken=j.refresh_token||cfg.refreshToken;cfg.expiresAt=Date.now()+(j.expires_in||3600)*1000;cfg.uid=j.user?.id||cfg.uid;saveCfg();return cfg.accessToken}
+async function getSupabaseToken(){if(cfg.accessToken&&Date.now()<Number(cfg.expiresAt||0)-60000)return cfg.accessToken;return refreshSupabaseToken()}
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function fetchWithRetry(url,options){let last;for(let attempt=0;attempt<3;attempt++){try{const r=await withTimeout(fetch(url,options));if(r.status>=500&&attempt<2){await sleep(400*(2**attempt));continue}return r}catch(e){last=e;if(attempt<2){await sleep(400*(2**attempt));continue}throw last}}throw last||new Error('فشل الاتصال')}
+async function sbRequest(path,options={},retry=true){let token=await getSupabaseToken(),headers=sbHeaders(token,options.headers||{});let r=await fetchWithRetry(SUPABASE_URL+path,{...options,headers});if(r.status===401&&retry){cfg.accessToken='';return sbRequest(path,options,false)}return r}
+function rowToLocal(row){if(!row||!row.record||typeof row.record!=='object')return null;return norm0({...row.record,id:String(row.record.id||row.record_id)})}
+function parseSyncCursor(value){if(!value)return null;try{const c=JSON.parse(value);if(c&&c.t&&c.id!=null)return c}catch(e){}return{t:String(value),id:''}}
+async function readSupabaseRows(cursor=''){
+	 let offset=0,rows=[],page,c=parseSyncCursor(cursor);
+	 do{let q=`/rest/v1/shipment_sync?owner_id=eq.${encodeURIComponent(cfg.uid)}&select=owner_id,record_id,record,updated_at,deleted_at&order=updated_at.asc,record_id.asc&limit=1000&offset=${offset}`;if(c){const t=encodeURIComponent(c.t),id=encodeURIComponent(c.id);q+=`&or=(updated_at.gt.${t},and(updated_at.eq.${t},record_id.gt.${id}))`}const r=await sbRequest(q,{headers:{'Accept':'application/json'}});page=await sbJson(r);if(!Array.isArray(page))throw new Error('استجابة Supabase غير صالحة');rows.push(...page);offset+=page.length}while(page.length===1000);return rows}
+function remoteSupabaseState(rows){const rec=[],del={};for(const row of rows){const id=String(row.record_id||row.record?.id||'');if(!id)continue;if(row.deleted_at){del[id]=Date.parse(row.deleted_at)||Date.now();continue}const r=rowToLocal(row);if(r)rec.push(r)}return{rec,del,rows}}
+async function writeSupabaseBatch(entries){if(!entries.length)return 0;for(let i=0;i<entries.length;i+=100){const batch=entries.slice(i,i+100);const r=await sbRequest('/rest/v1/shipment_sync?on_conflict=owner_id%2Crecord_id',{method:'POST',headers:{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(batch)});await sbJson(r)}return entries.length}
+function queueEntries(){const out=[];for(const r of Object.values(syncQueue.records||{}))out.push({owner_id:cfg.uid,record_id:String(r.id),record:r,deleted_at:null});for(const[id,stamp]of Object.entries(syncQueue.deletes||{}))if(!syncQueue.records[id])out.push({owner_id:cfg.uid,record_id:String(id),record:null,deleted_at:new Date(Number(stamp)||Date.now()).toISOString()});return out}
+const syncCursorKey='shpsupabasecursor',syncQueueKey='shpsupabasequeue';
+function saveSyncCursor(){try{if(syncCursor)localStorage.setItem(syncCursorKey,syncCursor);else localStorage.removeItem(syncCursorKey);localStorage.setItem(syncQueueKey,JSON.stringify(syncQueue))}catch(e){}}
 async function syncNow(manual){
- if(!cfg.rt||syncing)return;
- if(!navigator.onLine){if(manual)toast('لا يوجد اتصال بالإنترنت');paintSyncButton();badge();return}
- syncing=1;syncErr=0;syncErrMsg='';const revisionAtStart=syncRevision;paintSyncButton();badge();let completed=false;
- try{
-  for(let attempt=0;attempt<5;attempt++){
-   let meta,v2,legacy;
-   try{meta=await firebaseGet('shp2/meta');v2=await firebaseGet('shp2');}
-   catch(e){if(e.authExpired){continue}throw e}
-   const v2Ready=!!(meta&&meta.schema===2&&meta.ready===true);
-   let remote;
-   if(v2Ready){remote={rec:asRecordArray(v2&&v2.records),del:asDeletedMap(v2&&v2.deleted)};}
-   else{
-    legacy=await firebaseGet('shp');
-    const old={rec:asRecordArray(legacy&&legacy.rec),del:asDeletedMap(legacy&&legacy.del)};
-    const partial={rec:asRecordArray(v2&&v2.records),del:asDeletedMap(v2&&v2.deleted)};
-    const withOld=merge(partial,old,false);
-    remote=withOld;
-   }
-   const merged=merge({rec,del},remote,!!syncDirty);
-   const desiredSafe=firebaseSafeEntries(merged.rec.filter(r=>r&&r.id).map(r=>[r.id,r]),'السجلات');
-   const remoteRecords=(remote.rec||[]).filter(r=>r&&r.id);
-   const remoteSafe=remoteRecordEntries(remoteRecords);
-   const desiredRecords=Object.fromEntries([...desiredSafe].map(([key,x])=>[key,x.value]));
-   const remoteRecordMap=Object.fromEntries([...remoteSafe].map(([key,x])=>[key,x.value]));
-   const remoteDeletes=asDeletedMap(remote.del),desiredDeletes=asDeletedMap(merged.del);
-   const desiredDeleteSafe=firebaseSafeEntries(Object.entries(desiredDeletes),'علامات الحذف');
-   const remoteDeleteSafe=firebaseSafeEntries(Object.entries(remoteDeletes),'علامات الحذف البعيدة');
-   const remoteDeleteMap=Object.fromEntries([...remoteDeleteSafe].map(([key,x])=>[key,x.value]));
-   const recordChanges={},deleteChanges={};
-   for(const [key,x]of desiredSafe)if(JSON.stringify(remoteRecordMap[key])!==JSON.stringify(x.value))recordChanges[x.id]=x.value;
-   for(const [key,x]of remoteSafe)if(!desiredRecords[key])recordChanges[x.id]=null;
-   for(const [key,x]of desiredDeleteSafe)if(remoteDeleteMap[key]!==x.value)deleteChanges[x.id]=x.value;
-   for(const [key,x]of remoteDeleteSafe)if(!desiredDeleteSafe.has(key))deleteChanges[x.id]=null;
-   const recordsChanged=JSON.stringify(merged.rec)!==JSON.stringify(rec),localChanged=recordsChanged||deletedKey(merged.del)!==deletedKey(del);
-   if(localChanged){rec=merged.rec;del=merged.del;prevIds=new Set(rec.map(r=>r.id));persist();draw()}
-   if(Object.keys(recordChanges).length||Object.keys(deleteChanges).length)await writeFirebaseBatches(recordChanges,deleteChanges);
-   if(!v2Ready){
-    // Publish the migration marker only after every data batch has been acknowledged.
-    await firebaseWrite('shp2/meta','PUT',{schema:2,ready:true,migratedAt:Date.now(),recordCount:merged.rec.length,deletedCount:Object.keys(merged.del).length});
-   }
-   completed=true;break;
-  }
-  if(!completed)throw new Error('تعذّر إكمال المزامنة بعد تجديد المصادقة عدة مرات');
-  syncErr=0;lastSyncCount=rec.length;lastSync=new Date().toLocaleTimeString('ar-DZ-u-nu-latn',{hour:'2-digit',minute:'2-digit'});syncFlash=Date.now()+5000;
-  if(syncRevision===revisionAtStart){syncDirty=false;persistSyncState()}else{syncDirty=true;persistSyncState();schedSync()}
-  if(manual)toast(lastSyncCount?'✔ تمت المزامنة — '+lastSyncCount+' سجل':'✔ تمت المزامنة — لا توجد سجلات');clearTimeout(syncFlashTimer);syncFlashTimer=setTimeout(()=>{syncFlash=0;paintSyncButton()},5100);
- }catch(e){syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');if(cfg.rt){syncDirty=true;persistSyncState()}if(manual)alert('فشلت المزامنة: '+syncErrMsg)}
- syncing=0;badge();paintSyncButton();
-}
-$('#cs').onclick=async()=>{
- if(syncing)return;
- if(!navigator.onLine){toast('لا يوجد اتصال بالإنترنت');return}
- if(!cfg.rt){
-  const key=window.POMPE_FIREBASE_API_KEY||'',url='https://pompe39-79a21-default-rtdb.firebaseio.com';if(!key)return toast('إعداد المزامنة غير متاح — يجب تهيئة مفتاح Firebase الآمن');if(!/^https:\/\//.test(url))return toast('رابط غير صالح');
-  const em=(prompt('1/2: البريد الإلكتروني')||'').trim(),pw=prompt('2/2: كلمة المرور (8 أحرف فأكثر)')||'';if(!em||pw.length<8)return toast('بريد أو كلمة مرور غير صالحة');
-  const nw=confirm('هل هذا أول جهاز (إنشاء حساب جديد)؟\nموافق = إنشاء حساب جديد\nإلغاء = تسجيل دخول لحساب موجود');
-  try{cfg={key,url};const j=await authCall(nw?'signUp':'signInWithPassword',{email:em,password:pw,returnSecureToken:true});cfg.rt=j.refreshToken;cfg.idt=j.idToken;cfg.exp=Date.now()+j.expiresIn*1000;cfg.uid=j.localId;cfg.email=em;saveCfg();syncDirty=!!rec.length;if(syncDirty)persistSyncState();$('#logoutSync').hidden=false;await syncNow(1)}
-  catch(e){cfg={};syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');$('#logoutSync').hidden=true;const M={EMAIL_EXISTS:'البريد مستخدم: اختر تسجيل دخول',INVALID_LOGIN_CREDENTIALS:'بريد أو كلمة مرور خاطئة',EMAIL_NOT_FOUND:'الحساب غير موجود',INVALID_PASSWORD:'كلمة مرور خاطئة',OPERATION_NOT_ALLOWED:'فعّل Email/Password في Authentication، أو التسجيل مغلق'};alert('تعذّر الاتصال بالحساب.\nنص الخطأ: '+e.message+'\n(أرسل هذا النص كما هو)');toast('⚠ '+(M[e.message]||e.message))}badge();return;
- }
- await syncNow(1);
-};
-const logoutSync=$('#logoutSync');logoutSync.hidden=!cfg.rt;logoutSync.onclick=()=>{if(confirm('تسجيل الخروج من المزامنة؟ (السجلات المحلية تبقى على هذا الجهاز)')){cfg={};localStorage.removeItem('shpcfg');syncErr=0;syncErrMsg='';syncDirty=false;logoutSync.hidden=true;badge();paintSyncButton()}};
-addEventListener('storage',e=>{if(e.key==='shpsyncdirty'||e.key==='shpsyncedat'){try{syncDirty=cfg.rt&&localStorage.getItem('shpsyncdirty')==='1';lastSync=localStorage.getItem('shpsyncedat')||lastSync}catch(x){}badge()}});
+ if(!cfg.refreshToken||syncing)return;if(!navigator.onLine){if(manual)toast('لا يوجد اتصال بالإنترنت');return}
+ syncing=1;syncErr=0;syncErrMsg='';const revisionAtStart=syncRevision;paintSyncButton();badge();
+ try{const rows=await readSupabaseRows(syncCursor);const remote=remoteSupabaseState(rows);const preferLocal=Object.keys(syncQueue.records).length>0||Object.keys(syncQueue.deletes).length>0;const merged=merge({rec,del},remote,preferLocal);const localChanged=recordsKey(merged.rec)!==recordsKey(rec)||deletedKey(merged.del)!==deletedKey(del);if(localChanged){rec=merged.rec;del=merged.del;prevIds=new Set(rec.map(r=>r.id));persist();setLocalBaseline()}
+  const entries=queueEntries();if(entries.length){await writeSupabaseBatch(entries);for(const e of entries){delete syncQueue.records[e.record_id];delete syncQueue.deletes[e.record_id]}}
+	  const lastRemote=rows.reduce((m,r)=>{if(!r.updated_at)return m;const id=String(r.record_id||'');if(!m||r.updated_at>m.t||(r.updated_at===m.t&&id>m.id))return{t:r.updated_at,id};return m},parseSyncCursor(syncCursor));if(lastRemote)syncCursor=JSON.stringify(lastRemote);saveSyncCursor();syncErr=0;lastSyncCount=rec.length;lastSync=new Date().toLocaleTimeString('ar-DZ-u-nu-latn',{hour:'2-digit',minute:'2-digit'});syncFlash=Date.now()+5000;if(syncRevision===revisionAtStart&&!Object.keys(syncQueue.records).length&&!Object.keys(syncQueue.deletes).length){syncDirty=false;persistSyncState()}else{syncDirty=Object.keys(syncQueue.records).length>0||Object.keys(syncQueue.deletes).length>0;persistSyncState();if(syncDirty)schedSync()}if(localChanged)draw();if(manual)toast(lastSyncCount?'✔ تمت المزامنة مع Supabase — '+lastSyncCount+' سجل':'✔ تمت المزامنة — لا توجد سجلات')}catch(e){syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');syncDirty=true;persistSyncState();if(manual)alert('فشلت مزامنة Supabase: '+syncErrMsg)}syncing=0;badge();paintSyncButton()}
+$('#cs').onclick=async()=>{if(syncing)return;if(!navigator.onLine)return toast('لا يوجد اتصال بالإنترنت');if(!cfg.refreshToken){const em=(prompt('البريد الإلكتروني لحساب Supabase')||'').trim(),pw=prompt('كلمة المرور (8 أحرف فأكثر)')||'';if(!em||pw.length<8)return toast('بريد أو كلمة مرور غير صالحة');const create=confirm('هل هذا أول جهاز؟\nموافق = إنشاء حساب Supabase\nإلغاء = تسجيل الدخول إلى حساب موجود');try{const j=create?await supabaseAuth('signup',{email:em,password:pw}):await supabaseAuth('password',{email:em,password:pw});if(!j.access_token||!j.refresh_token)throw new Error('لم يعطِ Supabase جلسة دخول؛ تحقق من تأكيد البريد');cfg={provider:'supabase',email:em,uid:j.user?.id||j.user?.id,accessToken:j.access_token,refreshToken:j.refresh_token,expiresAt:Date.now()+(j.expires_in||3600)*1000};markSyncQueue();saveCfg();saveSyncCursor();syncDirty=!!Object.keys(syncQueue.records).length||!!Object.keys(syncQueue.deletes).length;if(syncDirty)persistSyncState();$('#logoutSync').hidden=false;await syncNow(1)}catch(e){cfg={};syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');$('#logoutSync').hidden=true;alert('تعذّر الاتصال بـ Supabase.\n'+syncErrMsg);toast('⚠ '+syncErrMsg)}badge();return}await syncNow(1)};
+const logoutSync=$('#logoutSync');logoutSync.hidden=!cfg.refreshToken;logoutSync.onclick=()=>{if(confirm('تسجيل الخروج من المزامنة؟ (السجلات المحلية تبقى على هذا الجهاز)')){cfg={};localStorage.removeItem('shpcfg');syncErr=0;syncErrMsg='';syncDirty=false;logoutSync.hidden=true;badge();paintSyncButton()}};
+addEventListener('storage',e=>{if(e.key==='shpsyncdirty'||e.key==='shpsyncedat'){try{syncDirty=cfg.refreshToken&&localStorage.getItem('shpsyncdirty')==='1';lastSync=localStorage.getItem('shpsyncedat')||lastSync}catch(x){}badge()}});
 
 setInterval(()=>syncNow(),120000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});addEventListener('online',()=>{paintSyncButton();syncNow()});addEventListener('offline',()=>{paintSyncButton();badge()});
 const norm0=r=>({id:r.id||uid(),plate:String(r.plate??''),date:r.date||'',dest:canon(r.dest),qty:r.qty??0,price:r.price||''});
