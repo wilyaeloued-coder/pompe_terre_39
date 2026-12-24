@@ -1,0 +1,17 @@
+name: Runtime syntax validation
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  check-inline-script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract and syntax-check application script
+        run: |
+          node -e "const fs=require('fs');const h=fs.readFileSync('index.html','utf8');const m=[...h.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());if(m.length!==1)throw Error('Expected one inline application script, found '+m.length);fs.writeFileSync('/tmp/app-inline.js',m[0]);"
+          node --check /tmp/app-inline.js
