@@ -279,6 +279,7 @@ const supabaseRecordSignature=r=>JSON.stringify(norm0(r));
 const supabaseShadow=(record,suffix='cloud-conflict')=>{const id=String(record&&record.id||''),tail='--'+suffix+'-'+remoteConflictHash(record);return {...record,id:id.slice(0,200-tail.length)+tail}};
 const supabaseTimestamp=value=>{const d=typeof value==='number'?new Date(value):new Date(value);if(!Number.isFinite(d.getTime()))throw new Error('طابع زمني غير صالح في المزامنة');return d.toISOString()};
 async function supabaseReadAll(includeDeletes=true){const rows=[];for(let offset=0;;offset+=1000){const q=new URLSearchParams({select:'record_id,record,updated_at,deleted_at',owner_id:'eq.'+cfg.uid,order:'record_id.asc'});if(!includeDeletes)q.set('deleted_at','is.null');else q.set('or','(deleted_at.is.null,deleted_at.gt.'+new Date(delCutoff()).toISOString()+')');const part=await supabaseRequest('/rest/v1/shipment_sync?'+q.toString(),{headers:{'Range-Unit':'items','Range':offset+'-'+(offset+999)}});if(!Array.isArray(part))throw new Error('استجابة Supabase غير متوقعة');rows.push(...part);if(part.length<1000)break}return rows}
+async function supabaseReadChanges(since){const rows=[],overlap=5000,stamp=new Date(Math.max(0,Date.parse(since)-overlap)).toISOString();for(let offset=0;;offset+=1000){const q=new URLSearchParams({select:'record_id,record,updated_at,deleted_at',owner_id:'eq.'+cfg.uid,updated_at:'gt.'+stamp,order:'updated_at.asc,record_id.asc'});const part=await supabaseRequest('/rest/v1/shipment_sync?'+q.toString(),{headers:{'Range-Unit':'items','Range':offset+'-'+(offset+999)}});if(!Array.isArray(part))throw new Error('استجابة Supabase غير متوقعة');rows.push(...part);if(part.length<1000)break}return rows}
 let SB_NO_DEVICE=false;
 const SB_DEVICE=(()=>{try{let d=localStorage.getItem('shpsb-device');if(!d){d='d-'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);localStorage.setItem('shpsb-device',d)}return d}catch(e){return 'd-'+Math.random().toString(36).slice(2,10)}})();
 const sbHash=r=>remoteConflictHash(norm0(r));
@@ -290,19 +291,30 @@ async function syncSupabaseNow(manual){
  const owner=localStorage.getItem('shpsb-owner-uid');if(!owner||owner!==cfg.uid){syncErr=1;syncErrMsg='هذا الجهاز غير مربوط بحساب المزامنة المصرّح به؛ سجّل الخروج ثم أعد الربط بعد الموافقة';if(manual)alert(syncErrMsg);paintSyncButton();badge();return}
  syncing=1;syncErr=0;syncErrMsg='';const revisionAtStart=syncRevision;paintSyncButton();badge();
  try{
-  const rows=await supabaseReadAll(rec.length>0||Object.keys(del||{}).length>0),remoteRecords=[],remoteDeletes={};
-  for(const row of rows){const id=String(row.record_id||'');if(!id||id.length>200)throw new Error('معرّف سجل سحابي غير صالح؛ أُوقفت المزامنة لحماية البيانات');if(row.deleted_at){const t=Date.parse(row.deleted_at)||0;if(t<=delCutoff())continue;remoteDeletes[id]=t||row.deleted_at;continue}if(!row.record||typeof row.record!=='object')throw new Error('سجل سحابي ناقص؛ أُوقفت المزامنة لحماية البيانات');const r={...row.record,id};remoteRecords.push(r)}
-  const base=await sbBaseLoad(),localById=new Map(rec.filter(r=>r&&r.id).map(r=>[String(r.id),r])),cloudSafe=[],remoteWins=new Map();
-  const localUnchanged=r=>base&&base[String(r.id)]!==undefined?base[String(r.id)]===sbHash(r):!syncDirty;
-  for(const r of remoteRecords){const id=String(r.id),local=localById.get(id);if(local&&supabaseRecordSignature(local)!==supabaseRecordSignature(r)){const hb=base?base[id]:undefined;if(hb!==undefined&&hb===sbHash(r))cloudSafe.push(local);else if(localUnchanged(local)){remoteWins.set(id,r);cloudSafe.push(r)}else cloudSafe.push(supabaseShadow(r))}else cloudSafe.push(r)}
-  const localSafe=[];for(const r of rec){const id=String(r.id);if(remoteDeletes[id]){if(!localUnchanged(r))localSafe.push(supabaseShadow(r,'local-after-delete'))}else localSafe.push(remoteWins.has(id)?remoteWins.get(id):r)}
-  const remote={rec:cloudSafe,del:remoteDeletes},merged=merge({rec:localSafe,del},remote,!!syncDirty);
+  const base=await sbBaseLoad(),cursorKey='shpsb-cursor:'+cfg.uid,storedCursor=localStorage.getItem(cursorKey)||localStorage.getItem('shpsb-last-sync:'+cfg.uid),fullSync=!base||!storedCursor;
+  const rows=fullSync?await supabaseReadAll(true):await supabaseReadChanges(storedCursor),remoteRecords=[],remoteDeletes={},deltaLive=new Map(),deltaRows=new Map();
+  for(const row of rows){const id=String(row.record_id||'');if(!id||id.length>200)throw new Error('معرّف سجل سحابي غير صالح؛ أُوقفت المزامنة لحماية البيانات');deltaRows.set(id,row);if(row.deleted_at){const t=Date.parse(row.deleted_at)||0;if(t<=delCutoff())continue;remoteDeletes[id]=t||row.deleted_at;continue}if(!row.record||typeof row.record!=='object')throw new Error('سجل سحابي ناقص؛ أُوقفت المزامنة لحماية البيانات');const r={...row.record,id};remoteRecords.push(r);deltaLive.set(id,r)}
+  const localById=new Map(rec.filter(r=>r&&r.id).map(r=>[String(r.id),r])),cloudSafe=[],remoteWins=new Map();
+  if(fullSync){
+   const localUnchanged=r=>base&&base[String(r.id)]!==undefined?base[String(r.id)]===sbHash(r):!syncDirty;
+   for(const r of remoteRecords){const id=String(r.id),local=localById.get(id);if(local&&supabaseRecordSignature(local)!==supabaseRecordSignature(r)){const hb=base?base[id]:undefined;if(hb!==undefined&&hb===sbHash(r))cloudSafe.push(local);else if(localUnchanged(local)){remoteWins.set(id,r);cloudSafe.push(r)}else cloudSafe.push(supabaseShadow(r))}else cloudSafe.push(r)}
+  }else{
+   for(const r of rec)if(r&&r.id)cloudSafe.push(r);
+   for(const r of remoteRecords){const id=String(r.id),local=localById.get(id);if(local&&supabaseRecordSignature(local)!==supabaseRecordSignature(r)){const hb=base[String(id)];if(hb!==undefined&&hb===sbHash(local))remoteWins.set(id,r);else if(hb===sbHash(r)){}else if(hb===undefined&&!syncDirty)remoteWins.set(id,r);else cloudSafe.push(supabaseShadow(r))}else if(!local)cloudSafe.push(r)}
+   for(let i=cloudSafe.length-1;i>=0;i--){const id=String(cloudSafe[i].id);if(remoteWins.has(id))cloudSafe[i]=remoteWins.get(id)}
+  }
+  const localSafe=[];for(const r of rec){const id=String(r.id);if(remoteDeletes[id]){const unchanged=base&&base[id]!==undefined?base[id]===sbHash(r):!syncDirty;if(!unchanged)localSafe.push(supabaseShadow(r,'local-after-delete'))}else localSafe.push(remoteWins.has(id)?remoteWins.get(id):r)}
+  const merged=merge({rec:localSafe,del}, {rec:cloudSafe,del:remoteDeletes}, !!syncDirty);
   pruneDel(merged.del);const changed=JSON.stringify(merged.rec)!==JSON.stringify(rec)||deletedKey(merged.del)!==deletedKey(del);
   if(changed){rec=merged.rec;del=merged.del;prevIds=new Set(rec.map(r=>r.id));persist();draw()}
-  const remoteLive=new Map(remoteRecords.map(r=>[String(r.id),r])),remoteDel=asDeletedMap(remoteDeletes),writes=[];
-  for(const r of merged.rec){const id=String(r.id||'');if(!id||id.length>200)throw new Error('معرّف سجل غير صالح؛ لم يُرفع أي تغيير');if(!remoteLive.has(id)||supabaseRecordSignature(remoteLive.get(id))!==supabaseRecordSignature(r))writes.push({owner_id:cfg.uid,record_id:id,record:r,updated_at:new Date().toISOString(),deleted_at:null,device_id:SB_DEVICE})}
-  for(const [id,value]of Object.entries(merged.del||{})){if(!id||id.length>200)throw new Error('معرّف علامة حذف غير صالح');if(remoteDel[id]!==value)writes.push({owner_id:cfg.uid,record_id:id,record:null,updated_at:supabaseTimestamp(value),deleted_at:supabaseTimestamp(value),device_id:SB_DEVICE})}
-  await supabaseWriteRows(writes);if(writes.length||changed||!base)await sbBaseSave(merged.rec);localStorage.setItem('shpsb-last-sync:'+cfg.uid,new Date().toISOString());
+  const writes=[],mergedById=new Map(merged.rec.map(r=>[String(r.id),r]));
+  for(const r of merged.rec){const id=String(r.id||'');if(!id||id.length>200)throw new Error('معرّف سجل غير صالح؛ لم يُرفع أي تغيير');const delta=deltaLive.get(id);if(delta){if(supabaseRecordSignature(delta)!==supabaseRecordSignature(r))writes.push({owner_id:cfg.uid,record_id:id,record:r,updated_at:new Date().toISOString(),deleted_at:null,device_id:SB_DEVICE})}else if(fullSync?!deltaRows.has(id):(!base||base[id]!==sbHash(r))){writes.push({owner_id:cfg.uid,record_id:id,record:r,updated_at:new Date().toISOString(),deleted_at:null,device_id:SB_DEVICE})}}
+  const cursorMs=Date.parse(storedCursor||'')||0;
+  for(const [id,value]of Object.entries(merged.del||{})){if(!id||id.length>200)throw new Error('معرّف علامة حذف غير صالح');const delta=deltaRows.get(id),remoteDeleted=delta&&delta.deleted_at;if(remoteDeleted){continue}if(fullSync||delTime(value)>cursorMs-5000)writes.push({owner_id:cfg.uid,record_id:id,record:null,updated_at:supabaseTimestamp(value),deleted_at:supabaseTimestamp(value),device_id:SB_DEVICE})}
+  await supabaseWriteRows(writes);if(writes.length||changed||!base)await sbBaseSave(merged.rec);
+  let maxRemote=0;for(const row of rows){const t=Date.parse(row.updated_at)||0;if(t>maxRemote)maxRemote=t}
+  if(maxRemote){try{localStorage.setItem(cursorKey,new Date(maxRemote).toISOString())}catch(e){}}
+  localStorage.setItem('shpsb-last-sync:'+cfg.uid,new Date().toISOString());
   syncErr=0;lastSyncCount=rec.length;lastSync=new Date().toLocaleTimeString('ar-DZ-u-nu-latn',{hour:'2-digit',minute:'2-digit'});syncFlash=Date.now()+5000;
   if(syncRevision===revisionAtStart){syncDirty=false;persistSyncState()}else{syncDirty=true;persistSyncState();schedSync()}
   if(manual)toast(lastSyncCount?'✔ تمت المزامنة — '+lastSyncCount+' سجل':'✔ تمت المزامنة — لا توجد سجلات');clearTimeout(syncFlashTimer);syncFlashTimer=setTimeout(()=>{syncFlash=0;paintSyncButton()},5100);
@@ -356,7 +368,7 @@ async function rtStart(){
  ws.onerror=()=>{try{ws.close()}catch(e){}};
 }
 /*RT-END*/
-setInterval(()=>syncNow(),45000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){rtStart();syncNow()}});addEventListener('pageshow',()=>{rtStart();syncNow()});addEventListener('online',()=>{paintSyncButton();rtStart();syncNow()});addEventListener('offline',()=>{paintSyncButton();badge()});
+setInterval(()=>syncNow(),180000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){rtStart();syncNow()}});addEventListener('pageshow',()=>{rtStart();syncNow()});addEventListener('online',()=>{paintSyncButton();rtStart();syncNow()});addEventListener('offline',()=>{paintSyncButton();badge()});
 const norm0=r=>({...r,id:r.id||uid(),plate:String(r.plate??''),date:r.date||'',dest:canon(r.dest),qty:r.qty??0,price:r.price||''});
 function dedupe(L){const seen=new Map(),o=[];let duplicates=0,invalid=0,conflicts=0;for(const r of L){const plate=String(r.plate??''),qtyValid=validPositiveQty(r.qty);if(isSummaryPlate(plate)){o.push({...r,plate});continue}if(!norm(plate)||!qtyValid){invalid++;o.push({...r,plate});continue}const row={...r,plate,qty:r.qty},k=dupKey(plate,r.date),matches=k?(seen.get(k)||[]):[];if(matches.some(x=>PompeAudit.sameOperation(x,row,groupDest))){duplicates++;continue}if(matches.length)conflicts++;o.push(row);if(k){matches.push(row);seen.set(k,matches)}}return{o,x:duplicates+invalid,duplicates,invalid,conflicts}}
 function restoreSnapshotState(currentRecords,currentDeletes,snapshotRecords,snapshotDeletes){
