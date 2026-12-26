@@ -291,7 +291,7 @@ async function syncSupabaseNow(manual){
  const owner=localStorage.getItem('shpsb-owner-uid');if(!owner||owner!==cfg.uid){syncErr=1;syncErrMsg='هذا الجهاز غير مربوط بحساب المزامنة المصرّح به؛ سجّل الخروج ثم أعد الربط بعد الموافقة';if(manual)alert(syncErrMsg);paintSyncButton();badge();return}
  syncing=1;syncErr=0;syncErrMsg='';const revisionAtStart=syncRevision;paintSyncButton();badge();
  try{
-  const base=await sbBaseLoad(),cursorKey='shpsb-cursor:'+cfg.uid,storedCursor=localStorage.getItem(cursorKey)||localStorage.getItem('shpsb-last-sync:'+cfg.uid),fullSync=!base||!storedCursor;
+  const base=await sbBaseLoad(),cursorKey='shpsb-cursor:'+cfg.uid,storedCursor=localStorage.getItem(cursorKey)||localStorage.getItem('shpsb-last-sync:'+cfg.uid),fullSync=!base||!storedCursor||!Number.isFinite(Date.parse(storedCursor));
   const rows=fullSync?await supabaseReadAll(true):await supabaseReadChanges(storedCursor),remoteRecords=[],remoteDeletes={},deltaLive=new Map(),deltaRows=new Map();
   for(const row of rows){const id=String(row.record_id||'');if(!id||id.length>200)throw new Error('معرّف سجل سحابي غير صالح؛ أُوقفت المزامنة لحماية البيانات');deltaRows.set(id,row);if(row.deleted_at){const t=Date.parse(row.deleted_at)||0;if(t<=delCutoff())continue;remoteDeletes[id]=t||row.deleted_at;continue}if(!row.record||typeof row.record!=='object')throw new Error('سجل سحابي ناقص؛ أُوقفت المزامنة لحماية البيانات');const r={...row.record,id};remoteRecords.push(r);deltaLive.set(id,r)}
   const localById=new Map(rec.filter(r=>r&&r.id).map(r=>[String(r.id),r])),cloudSafe=[],remoteWins=new Map();
