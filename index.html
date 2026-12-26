@@ -307,7 +307,7 @@ async function syncSupabaseNow(manual){
   const merged=merge({rec:localSafe,del}, {rec:cloudSafe,del:remoteDeletes}, !!syncDirty);
   pruneDel(merged.del);const changed=JSON.stringify(merged.rec)!==JSON.stringify(rec)||deletedKey(merged.del)!==deletedKey(del);
   if(changed){rec=merged.rec;del=merged.del;prevIds=new Set(rec.map(r=>r.id));persist();draw()}
-  const writes=[],mergedById=new Map(merged.rec.map(r=>[String(r.id),r]));
+  const writes=[];
   for(const r of merged.rec){const id=String(r.id||'');if(!id||id.length>200)throw new Error('معرّف سجل غير صالح؛ لم يُرفع أي تغيير');const delta=deltaLive.get(id);if(delta){if(supabaseRecordSignature(delta)!==supabaseRecordSignature(r))writes.push({owner_id:cfg.uid,record_id:id,record:r,updated_at:new Date().toISOString(),deleted_at:null,device_id:SB_DEVICE})}else if(fullSync?!deltaRows.has(id):(!base||base[id]!==sbHash(r))){writes.push({owner_id:cfg.uid,record_id:id,record:r,updated_at:new Date().toISOString(),deleted_at:null,device_id:SB_DEVICE})}}
   const cursorMs=Date.parse(storedCursor||'')||0;
   for(const [id,value]of Object.entries(merged.del||{})){if(!id||id.length>200)throw new Error('معرّف علامة حذف غير صالح');const delta=deltaRows.get(id),remoteDeleted=delta&&delta.deleted_at;if(remoteDeleted){continue}if(fullSync||delTime(value)>cursorMs-5000)writes.push({owner_id:cfg.uid,record_id:id,record:null,updated_at:supabaseTimestamp(value),deleted_at:supabaseTimestamp(value),device_id:SB_DEVICE})}
@@ -350,7 +350,7 @@ addEventListener('storage',e=>{if(e.key==='shpsyncdirty'||e.key==='shpsyncedat')
 /*RT-START*/
 function askAuth(){return new Promise(resolve=>{const d=$('#authDlg'),f=$('#authForm'),em=$('#authEmail'),pw=$('#authPass'),cr=$('#authCreate'),err=$('#authErr');err.textContent='';pw.value='';cr.checked=false;if(cfg.email&&!em.value)em.value=cfg.email;let done=false;const finish=v=>{if(done)return;done=true;pw.value='';if(d.open)d.close();resolve(v)};$('#authCancel').onclick=()=>finish(null);d.oncancel=e=>{e.preventDefault();finish(null)};f.onsubmit=e=>{e.preventDefault();const email=em.value.trim(),password=pw.value;if(!/^\S+@\S+\.\S+$/.test(email)){err.textContent='أدخل بريداً إلكترونياً صالحاً';return}if(password.length<8){err.textContent='كلمة المرور 8 أحرف على الأقل';return}finish({email,password,create:cr.checked})};d.showModal();em.focus()})}
 const rt={ws:null,ref:0,joinRef:'',retry:0,stop:false,hb:0,tok:0,debounce:0,retryTimer:0,lastToken:''};
-function rtRetry(){if(rt.stop||!cfg.rt)return;clearTimeout(rt.retryTimer);rt.retryTimer=setTimeout(rtStart,Math.min(60000,1000*2**Math.min(rt.retry++,6)))}
+function rtRetry(){if(rt.stop||!cfg.rt)return;clearTimeout(rt.retryTimer);rt.retryTimer=setTimeout(rtStart,Math.min(300000,5000*2**Math.min(rt.retry++,6)))}
 function rtStop(){rt.stop=true;clearTimeout(rt.retryTimer);clearInterval(rt.hb);clearInterval(rt.tok);clearTimeout(rt.debounce);const w=rt.ws;rt.ws=null;rtLive=false;if(w){w.onclose=null;try{w.close()}catch(e){}}paintSyncButton()}
 async function rtStart(){
  if(rt.ws||!cfg.rt||cfg.provider!=='supabase'||!SUPABASE_URL||!SUPABASE_KEY||typeof WebSocket==='undefined'||!navigator.onLine)return;
