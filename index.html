@@ -230,6 +230,8 @@ const paintSyncButton=()=>{const diag=$('#syncDiag');if(diag){const u=cfg.uid||'
 async function fileWrite(o){if(!fh)return;try{if(await fh.queryPermission({mode:'readwrite'})!=='granted'){$('#sv').textContent='⚠ اضغط «ربط ملف حفظ JSON» لتجديد إذن الملف';return}const w=await fh.createWritable();await w.write(JSON.stringify(o));await w.close()}catch(e){}}
 let del={},prevIds=new Set(),cfg={},syncing=0,syncErr=0,syncErrMsg='',lastSync='',lastSyncCount=0,syncTm=0,useEtag=true,syncDirty=false,syncRevision=0,syncFlash=0,syncFlashTimer=0,syncPending=false;
 try{cfg=JSON.parse(localStorage.getItem('shpcfg')||'{}');lastSync=localStorage.getItem('shpsyncedat')||'';lastSyncCount=Number(localStorage.getItem('shpsynccount')||0);syncDirty=!!cfg.rt&&localStorage.getItem('shpsyncdirty')==='1'}catch(e){}
+// ترحيل آمن من جلسات Supabase القديمة: نحذف بيانات الاعتماد فقط ولا نمس سجلات الشحنات المحلية.
+if(cfg.rt&&cfg.provider!=='cloudflare'){cfg={};try{localStorage.removeItem('shpcfg')}catch(e){}}
 const persist=()=>{const o={v:7,ts:Date.now(),rec,del};saveErr=0;let localOk=true;try{localStorage.setItem('shp4',JSON.stringify(o))}catch(e){localOk=false}idb('put','data',o).then(ok=>{saveErr=!ok&&!localOk;badge()});fileWrite(o);badge()};
 const save=()=>{const cur=new Set(rec.map(r=>r.id));prevIds.forEach(i=>{if(!cur.has(i))del[i]=Date.now()});cur.forEach(i=>{delete del[i]});prevIds=cur;pruneDel(del);integrityCache=null;persist();if(cfg.rt){syncRevision++;syncDirty=true;persistSyncState()}schedSync();paintSyncButton();draw()};
 const saveCfg=()=>{try{localStorage.setItem('shpcfg',JSON.stringify(cfg))}catch(e){}};
