@@ -1,5 +1,5 @@
 const ALLOWED_ORIGINS = new Set(["https://wilyaeloued-coder.github.io", "http://localhost:4173", "http://127.0.0.1:4173"]);
-const ITERATIONS = 210000;
+const ITERATIONS = 100000;
 const SESSION_SECONDS = 2592000;
 const enc = new TextEncoder();
 
@@ -22,9 +22,9 @@ async function sha(value) {
   const bytes = await crypto.subtle.digest("SHA-256", enc.encode(value));
   return [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
-async function passwordHash(password, salt) {
+async function passwordHash(password, salt, iterations = ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: ITERATIONS }, key, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations }, key, 256);
   return [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
 function constantEqual(a, b) {
@@ -59,9 +59,9 @@ async function authHandler(request, env, url, origin) {
     const body = await jsonBody(request), grant = url.searchParams.get("grant_type");
     if (grant === "password") {
       const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
-      const user = await env.DB.prepare("SELECT id,email,password_salt,password_hash,is_active FROM app_users WHERE email=? COLLATE NOCASE").bind(email).first();
+      const user = await env.DB.prepare("SELECT id,email,password_salt,password_hash,password_iterations,is_active FROM app_users WHERE email=? COLLATE NOCASE").bind(email).first();
       if (!user || user.is_active !== 1 || !user.password_hash || !user.password_salt) return error("invalid_credentials", 401, origin);
-      if (!constantEqual(await passwordHash(password, user.password_salt), user.password_hash)) return error("invalid_credentials", 401, origin);
+      if (!constantEqual(await passwordHash(password, user.password_salt, user.password_iterations || ITERATIONS), user.password_hash)) return error("invalid_credentials", 401, origin);
       return newSession(env, user, origin);
     }
     if (grant === "refresh_token") {
@@ -82,16 +82,23 @@ async function authHandler(request, env, url, origin) {
   return null;
 }
 async function activate(request, env, origin) {
+  console.info("activation_stage", "started");
   if (!env.BOOTSTRAP_TOKEN) return error("setup_not_configured", 503, origin);
   if (!constantEqual(request.headers.get("X-Setup-Token") || "", env.BOOTSTRAP_TOKEN)) return error("invalid_setup_token", 401, origin);
   const body = await jsonBody(request), email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
+  console.info("activation_stage", "payload_validated");
   if (email !== "admin@admin.com") return error("admin_email_mismatch", 400, origin);
   if (password.length < 12 || password.length > 256) return error("password_must_be_12_to_256_characters", 400, origin);
   const user = await env.DB.prepare("SELECT id,email,is_active,password_hash FROM app_users WHERE email=? COLLATE NOCASE").bind(email).first();
+  console.info("activation_stage", "admin_lookup_complete", { found: !!user, active: user?.is_active === 1, hasPasswordHash: !!user?.password_hash });
   if (!user || user.password_hash || user.is_active !== 0) return error("activation_unavailable", 409, origin);
-  const salt = token(), hash = await passwordHash(password, salt);
+  const salt = token();
+  console.info("activation_stage", "password_hash_started");
+  const hash = await passwordHash(password, salt);
+  console.info("activation_stage", "password_hash_complete");
   const result = await env.DB.prepare("UPDATE app_users SET password_salt=?,password_hash=?,password_iterations=?,is_active=1,updated_at=? WHERE id=? AND password_hash IS NULL AND is_active=0")
     .bind(salt, hash, ITERATIONS, now(), user.id).run();
+  console.info("activation_stage", "database_update_complete", { changes: result.meta?.changes ?? null });
   if (!result.meta || result.meta.changes !== 1) return error("activation_conflict", 409, origin);
   return reply({ status: "activated", email: user.email }, 200, origin);
 }
@@ -158,6 +165,7 @@ export default {
       const shipment = await shipmentHandler(request, env, url, user, origin);
       return shipment || error("not_found", 404, origin);
     } catch (e) {
+      console.error("worker_request_failed", { path: new URL(request.url).pathname, name: String(e?.name || "Error"), message: String(e?.message || "internal_error") });
       const msg = String(e && e.message || "internal_error");
       return error(msg === "payload_too_large" ? msg : "internal_error", msg === "payload_too_large" ? 413 : 500, origin);
     }
