@@ -35,8 +35,9 @@ function constantEqual(a, b) {
 }
 const now = () => new Date().toISOString();
 async function jsonBody(request) {
-  if (Number(request.headers.get("content-length") || 0) > 1000000) throw new Error("payload_too_large");
-  return request.json();
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > 1000000) throw new Error("payload_too_large");
+  try { return JSON.parse(raw); } catch { throw new Error("invalid_json"); }
 }
 async function newSession(env, user, origin) {
   const raw = token(), stamp = now(), expires = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
@@ -68,9 +69,8 @@ async function authHandler(request, env, url, origin) {
       const user = await env.DB.prepare("SELECT u.id,u.email,u.is_active FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?")
         .bind(hash, now()).first();
       if (!user || user.is_active !== 1) return error("invalid_refresh_token", 401, origin);
-      const expires = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
-      await env.DB.prepare("UPDATE app_sessions SET expires_at=?,last_seen_at=? WHERE token_hash=?").bind(expires, now(), hash).run();
-      return reply({ access_token: raw, refresh_token: raw, token_type: "bearer", expires_in: SESSION_SECONDS, user: { id: user.id, email: user.email } }, 200, origin);
+      await env.DB.prepare("DELETE FROM app_sessions WHERE token_hash=?").bind(hash).run();
+      return newSession(env, user, origin);
     }
     return error("unsupported_grant_type", 400, origin);
   }
@@ -145,7 +145,10 @@ export default {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return error("origin_not_allowed", 403, origin);
     const url = new URL(request.url);
     try {
-      if (url.pathname === "/health") return reply({ status: "ok", service: "pompe-terre-api" }, 200, origin);
+      if (url.pathname === "/health") {
+        const check = await env.DB.prepare("SELECT 1 AS connected").first();
+        return reply({ status: check && check.connected === 1 ? "ok" : "degraded", database: check && check.connected === 1 ? "connected" : "unavailable" }, check && check.connected === 1 ? 200 : 503, origin);
+      }
       if (url.pathname === "/admin/activate" && request.method === "POST") return activate(request, env, origin);
       const auth = await authHandler(request, env, url, origin);
       if (auth) return auth;
