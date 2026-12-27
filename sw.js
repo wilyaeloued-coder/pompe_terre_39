@@ -1,8 +1,8 @@
 /* Service Worker — نظام متابعة الشحنات
    - الشبكة أولاً للصفحة والسكربتات (يحصل المتصل دائماً على آخر نسخة) مع الرجوع للنسخة المخزنة دون اتصال.
    - الكاش أولاً للصور والخرائط والأيقونات.
-   - لا يعترض أي طلب خارج هذا الموقع: طلبات Supabase (REST / Auth / Realtime) تمر مباشرة دون تخزين. */
-const CACHE = 'pompe-terre-v24';
+   - لا يعترض أي طلب خارج هذا الموقع: طلبات Cloudflare Worker API (Auth / REST) تمر مباشرة دون تخزين. */
+const CACHE = 'pompe-terre-v25';
 const CORE = [
   './', './index.html', './manifest.webmanifest', './wilayas.js', './audit-engine.js', './data-integrity-engine.js',
   './logo.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
