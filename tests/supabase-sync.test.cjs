@@ -4,6 +4,9 @@ const path = require('path');
 const assert = require('node:assert/strict');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+assert(!html.includes('new WebSocket('), 'Realtime WebSocket must remain disabled on the low-usage sync path');
+assert(html.includes('setInterval(requestAutoSync,300000)'), 'automatic sync must be limited to a five-minute foreground poll');
+assert(html.includes('now-lastAutomaticSyncAt<60000'), 'focus and visibility events must be throttled');
 const start = html.indexOf('const SUPABASE_URL=');
 const end = html.indexOf('async function syncNow(', start);
 assert(start >= 0 && end > start, 'Supabase auth and sync helpers must exist before the Firebase sync path');
