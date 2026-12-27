@@ -1,5 +1,5 @@
 const ALLOWED_ORIGINS = new Set(["https://wilyaeloued-coder.github.io", "http://localhost:4173", "http://127.0.0.1:4173"]);
-const ITERATIONS = 210000;
+const ITERATIONS = 100000;
 const SESSION_SECONDS = 2592000;
 const enc = new TextEncoder();
 
@@ -22,9 +22,9 @@ async function sha(value) {
   const bytes = await crypto.subtle.digest("SHA-256", enc.encode(value));
   return [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
-async function passwordHash(password, salt) {
+async function passwordHash(password, salt, iterations = ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: ITERATIONS }, key, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations }, key, 256);
   return [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
 function constantEqual(a, b) {
@@ -59,9 +59,9 @@ async function authHandler(request, env, url, origin) {
     const body = await jsonBody(request), grant = url.searchParams.get("grant_type");
     if (grant === "password") {
       const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
-      const user = await env.DB.prepare("SELECT id,email,password_salt,password_hash,is_active FROM app_users WHERE email=? COLLATE NOCASE").bind(email).first();
+      const user = await env.DB.prepare("SELECT id,email,password_salt,password_hash,password_iterations,is_active FROM app_users WHERE email=? COLLATE NOCASE").bind(email).first();
       if (!user || user.is_active !== 1 || !user.password_hash || !user.password_salt) return error("invalid_credentials", 401, origin);
-      if (!constantEqual(await passwordHash(password, user.password_salt), user.password_hash)) return error("invalid_credentials", 401, origin);
+      if (!constantEqual(await passwordHash(password, user.password_salt, user.password_iterations || ITERATIONS), user.password_hash)) return error("invalid_credentials", 401, origin);
       return newSession(env, user, origin);
     }
     if (grant === "refresh_token") {
