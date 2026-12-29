@@ -332,7 +332,7 @@ async function syncSupabaseNow(manual){
   syncErr=0;lastSyncCount=rec.length;lastSync=new Date().toLocaleTimeString('ar-DZ-u-nu-latn',{hour:'2-digit',minute:'2-digit'});syncFlash=Date.now()+5000;
   if(syncRevision===revisionAtStart){syncDirty=false;persistSyncState()}else{syncDirty=true;persistSyncState();schedSync()}
   if(manual)toast(lastSyncCount?'✔ تمت المزامنة — '+lastSyncCount+' سجل':'✔ تمت المزامنة — لا توجد سجلات');clearTimeout(syncFlashTimer);syncFlashTimer=setTimeout(()=>{syncFlash=0;paintSyncButton()},5100);
- }catch(e){syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');if(/daily row read|daily row write|free tier|quota|exceeded.*limit/i.test(syncErrMsg)){const until=Date.now()+6*60*60*1000;try{localStorage.setItem('shpsync-paused-until',String(until))}catch(x){}syncErrMsg='تم إيقاف المزامنة التلقائية 6 ساعات لحماية الحصة اليومية؛ بياناتك محفوظة محلياً'}if(cfg.rt){syncDirty=true;persistSyncState()}if(manual)alert('فشلت مزامنة Cloudflare: '+syncErrMsg)}
+ }catch(e){syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');if(/daily row read|daily row write|free tier|quota|exceeded.*limit|internal_error|http 5\\d\\d/i.test(syncErrMsg)){const until=Date.now()+6*60*60*1000;try{localStorage.setItem('shpsync-paused-until',String(until))}catch(x){}syncErrMsg='تم إيقاف المزامنة التلقائية 6 ساعات لحماية الحصة اليومية؛ بياناتك محفوظة محلياً'}if(cfg.rt){syncDirty=true;persistSyncState()}if(manual)alert('فشلت مزامنة Cloudflare: '+syncErrMsg)}
  syncing=0;badge();paintSyncButton();
 }
 async function syncNow(manual){
