@@ -235,7 +235,7 @@ if(cfg.rt&&cfg.provider!=='cloudflare'){cfg={};try{localStorage.removeItem('shpc
 const persist=()=>{const o={v:7,ts:Date.now(),rec,del};saveErr=0;let localOk=true;try{localStorage.setItem('shp4',JSON.stringify(o))}catch(e){localOk=false}idb('put','data',o).then(ok=>{saveErr=!ok&&!localOk;badge()});fileWrite(o);badge()};
 const save=()=>{const cur=new Set(rec.map(r=>r.id));prevIds.forEach(i=>{if(!cur.has(i))del[i]=Date.now()});cur.forEach(i=>{delete del[i]});prevIds=cur;pruneDel(del);integrityCache=null;persist();if(cfg.rt){syncRevision++;syncDirty=true;persistSyncState()}schedSync();paintSyncButton();draw()};
 const saveCfg=()=>{try{localStorage.setItem('shpcfg',JSON.stringify(cfg))}catch(e){}};
-const schedSync=()=>{clearTimeout(syncTm);if(cfg.rt)syncTm=setTimeout(()=>syncNow(),1500)};
+const schedSync=()=>{clearTimeout(syncTm);if(cfg.rt)syncTm=setTimeout(()=>requestAutoSync(),60000)};
 function merge(a,b,preferLocal=false){const d=preferLocal?{...b.del,...a.del}:{...a.del,...b.del};if(preferLocal)a.rec.forEach(r=>{if(r&&r.id)delete d[r.id]});const m=new Map(),ordered=preferLocal?[...a.rec,...b.rec]:[...b.rec,...a.rec];ordered.forEach(r=>{if(r&&r.id&&!d[r.id]&&!m.has(r.id))m.set(r.id,norm0(r))});
 const L=[...m.values()].sort((x,y)=>{const k=(x.date+x.id).localeCompare(y.date+y.id);return k||0}),clean=dedupe(L),o=clean.o,keep=new Set(o.map(r=>r.id));lastCleanup={duplicates:clean.duplicates,invalid:clean.invalid};L.forEach(r=>{if(!keep.has(r.id))d[r.id]=Date.now()});return{rec:o,del:d}}
 const idsKey=l=>l.map(r=>r.id).sort().join(','),recordsKey=l=>JSON.stringify(l.map(r=>[r.id||'',normalizePlate(r.plate),String(r.date||''),canon(r.dest),PompeAudit.canonicalDecimal(r.qty),String(r.price||'')]).sort((a,b)=>a[0].localeCompare(b[0]))),deletedKey=d=>Object.keys(d||{}).sort().map(k=>k+':'+d[k]).join('|');
@@ -332,7 +332,7 @@ async function syncSupabaseNow(manual){
   syncErr=0;lastSyncCount=rec.length;lastSync=new Date().toLocaleTimeString('ar-DZ-u-nu-latn',{hour:'2-digit',minute:'2-digit'});syncFlash=Date.now()+5000;
   if(syncRevision===revisionAtStart){syncDirty=false;persistSyncState()}else{syncDirty=true;persistSyncState();schedSync()}
   if(manual)toast(lastSyncCount?'✔ تمت المزامنة — '+lastSyncCount+' سجل':'✔ تمت المزامنة — لا توجد سجلات');clearTimeout(syncFlashTimer);syncFlashTimer=setTimeout(()=>{syncFlash=0;paintSyncButton()},5100);
- }catch(e){syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');if(cfg.rt){syncDirty=true;persistSyncState()}if(manual)alert('فشلت مزامنة Cloudflare: '+syncErrMsg)}
+ }catch(e){syncErr=1;syncErrMsg=String(e&&e.message||e||'خطأ غير معروف');if(/daily row read|daily row write|free tier|quota|exceeded.*limit|internal_error|http 5\\d\\d/i.test(syncErrMsg)){const until=Date.now()+6*60*60*1000;try{localStorage.setItem('shpsync-paused-until',String(until))}catch(x){}syncErrMsg='تم إيقاف المزامنة التلقائية 6 ساعات لحماية الحصة اليومية؛ بياناتك محفوظة محلياً'}if(cfg.rt){syncDirty=true;persistSyncState()}if(manual)alert('فشلت مزامنة Cloudflare: '+syncErrMsg)}
  syncing=0;badge();paintSyncButton();
 }
 async function syncNow(manual){
@@ -367,12 +367,13 @@ let rtLive=false;
 function rtStart(){};
 function rtStop(){rtLive=false;paintSyncButton()}
 
-let lastAutomaticSyncAt=0;
-function requestAutoSync(force=false){if(!cfg.rt||!navigator.onLine||document.hidden)return;const now=Date.now();if(!force&&now-lastAutomaticSyncAt<60000)return;lastAutomaticSyncAt=now;syncNow()}
-setInterval(requestAutoSync,300000);
+let lastAutomaticSyncAt=Number(localStorage.getItem('shpsync-last-auto')||0);
+const AUTO_SYNC_INTERVAL=30*60*1000;
+function requestAutoSync(force=false){if(!cfg.rt||!navigator.onLine||document.hidden||syncing)return;const now=Date.now(),pausedUntil=Number(localStorage.getItem('shpsync-paused-until')||0);if(pausedUntil>now)return;if(!force&&now-lastAutomaticSyncAt<AUTO_SYNC_INTERVAL)return;lastAutomaticSyncAt=now;try{localStorage.setItem('shpsync-last-auto',String(now))}catch(e){}syncNow()}
+setInterval(()=>requestAutoSync(),AUTO_SYNC_INTERVAL);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)requestAutoSync()});
 addEventListener('pageshow',()=>requestAutoSync());
-addEventListener('online',()=>{paintSyncButton();requestAutoSync(true)});
+addEventListener('online',()=>{paintSyncButton();requestAutoSync()});
 addEventListener('offline',()=>{paintSyncButton();badge()});
 const norm0=r=>({...r,id:r.id||uid(),plate:String(r.plate??''),date:r.date||'',dest:canon(r.dest),qty:r.qty??0,price:r.price||''});
 function dedupe(L){const seen=new Map(),o=[];let duplicates=0,invalid=0,conflicts=0;for(const r of L){const plate=String(r.plate??''),qtyValid=validPositiveQty(r.qty);if(isSummaryPlate(plate)){o.push({...r,plate});continue}if(!norm(plate)||!qtyValid){invalid++;o.push({...r,plate});continue}const row={...r,plate,qty:r.qty},k=dupKey(plate,r.date),matches=k?(seen.get(k)||[]):[];if(matches.some(x=>PompeAudit.sameOperation(x,row,groupDest))){duplicates++;continue}if(matches.length)conflicts++;o.push(row);if(k){matches.push(row);seen.set(k,matches)}}return{o,x:duplicates+invalid,duplicates,invalid,conflicts}}
